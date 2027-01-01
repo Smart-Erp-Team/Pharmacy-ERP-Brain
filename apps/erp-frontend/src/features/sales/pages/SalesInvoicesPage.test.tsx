@@ -248,11 +248,7 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     expect(
       screen.getByRole('link', { name: 'INV-MED-DT-0001' }).getAttribute('href')
     ).toBe(`/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN}`);
-    expect(
-      screen
-        .getByRole('link', { name: 'View invoice INV-MED-DT-0001' })
-        .textContent?.trim()
-    ).toBe('View details');
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
 
     const invoiceInput = screen.getByLabelText(/invoice number/i);
     await user.type(invoiceInput, 'INV-MED-DT-0001');

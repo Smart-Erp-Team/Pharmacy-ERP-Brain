@@ -1,24 +1,18 @@
 import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Badge } from '../../../components/ui/Badge';
 import { Card } from '../../../components/ui/Card';
 import { ForgeErpLogo } from '../../../components/ui/ForgeErpLogo';
 import { PageHeading } from '../../../components/ui/PageHeading';
-import { useAuth } from '../../../hooks/useAuth';
-import {
-  useActivateLocalNodeMutation,
-  useLocalNodeStatusQuery,
-} from '../../../lib/api/useLocalNode';
-
-import type { ApiNodeTarget } from '../../../types/ui';
 import { ActivateLocalNodeCloudPrompt } from '../components/ActivateLocalNodeCloudPrompt';
 import { ActivateLocalNodeEnrolledCard } from '../components/ActivateLocalNodeEnrolledCard';
 import { ActivateLocalNodeForm } from '../components/ActivateLocalNodeForm';
+import { ActivateLocalNodeReauthorizeCard } from '../components/ActivateLocalNodeReauthorizeCard';
 import { ActivateLocalNodeStatusFallback } from '../components/ActivateLocalNodeStatusFallback';
 import { ActivateLocalNodeSuccessCard } from '../components/ActivateLocalNodeSuccessCard';
 import { ActivateLocalNodeSwitcher } from '../components/ActivateLocalNodeSwitcher';
 import { ActivateSetupSteps } from '../components/ActivateSetupSteps';
+import { useActivateBranchState } from '../hooks/useActivateBranchState';
 
 export interface ActivateBranchPageProps {
   loginPath: string;
@@ -29,49 +23,16 @@ export function ActivateBranchPage({
   loginPath,
   homePath,
 }: ActivateBranchPageProps) {
-  const { activeNode, switchNode, isAuthenticated } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const isBranchLocal = activeNode === 'branchLocal';
-  const statusQuery = useLocalNodeStatusQuery({ enabled: isBranchLocal });
-  const activateMutation = useActivateLocalNodeMutation();
-  const activationResult = activateMutation.data;
-  const [isSwitchingNode, setIsSwitchingNode] = useState(false);
+  const state = useActivateBranchState(loginPath);
 
-  const allowEnrolledStatusView =
-    typeof location.state === 'object' &&
-    location.state !== null &&
-    'allowEnrolledStatusView' in location.state &&
-    location.state.allowEnrolledStatusView === true;
-
-  const status = statusQuery.data;
-  const isEnrolled = status?.is_enrolled === true;
-
-  // Direct visits to /activate-branch on an already enrolled node redirect cleanly.
-  if (
-    isBranchLocal &&
-    !statusQuery.isPending &&
-    !statusQuery.isError &&
-    isEnrolled &&
-    !activationResult &&
-    !allowEnrolledStatusView
-  ) {
-    return <Navigate to={isAuthenticated ? homePath : loginPath} replace />;
+  if (state.shouldRedirectEnrolled) {
+    return (
+      <Navigate to={state.isAuthenticated ? homePath : loginPath} replace />
+    );
   }
-  const handleSwitchNode = async (target: ApiNodeTarget) => {
-    if (isSwitchingNode || activateMutation.isPending) return;
-    setIsSwitchingNode(true);
-    try {
-      activateMutation.reset();
-      await switchNode(target);
-      if (target === 'cloud') navigate(loginPath);
-    } finally {
-      setIsSwitchingNode(false);
-    }
-  };
 
   return (
-    <main className="bg-background flex min-h-screen items-center justify-center p-6">
+    <main className="bg-background flex min-h-screen items-center justify-center px-4 py-8 sm:p-6">
       <div className="w-full max-w-lg">
         <div className="mb-5 flex justify-center sm:justify-start">
           <ForgeErpLogo size={40} />
@@ -81,65 +42,77 @@ export function ActivateBranchPage({
           title="Activate Branch Terminal"
           description="Connect this Branch Terminal to your pharmacy branch and download its catalog, staff, stock, and sales history."
           status={
-            <Badge variant={isBranchLocal ? 'info' : 'neutral'} dot>
-              {isBranchLocal ? 'Branch Terminal' : 'Central Office'}
+            <Badge variant={state.isBranchLocal ? 'info' : 'neutral'} dot>
+              {state.isBranchLocal ? 'Branch Terminal' : 'Central Office'}
             </Badge>
           }
         />
 
         <ActivateSetupSteps
-          currentStep={activationResult || isEnrolled ? 3 : 2}
+          currentStep={state.activationResult || state.isEnrolled ? 3 : 2}
         />
 
         <ActivateLocalNodeSwitcher
-          activeNode={activeNode}
-          disabled={isSwitchingNode || activateMutation.isPending}
-          onSelect={(target) => void handleSwitchNode(target)}
+          activeNode={state.activeNode}
+          disabled={state.isSwitchingNode || state.activateMutation.isPending}
+          onSelect={(target) => void state.handleSwitchNode(target)}
         />
 
         <Card className="mt-4">
-          <div className="flex flex-col gap-4 p-5">
-            {!isBranchLocal ? (
+          <div className="flex flex-col gap-4 p-6">
+            {!state.isBranchLocal ? (
               <ActivateLocalNodeCloudPrompt
-                isSwitching={isSwitchingNode}
+                isSwitching={state.isSwitchingNode}
                 onSwitchToBranchLocal={() =>
-                  void handleSwitchNode('branchLocal')
+                  void state.handleSwitchNode('branchLocal')
                 }
               />
-            ) : activationResult ? (
+            ) : state.activationResult ? (
               <ActivateLocalNodeSuccessCard
-                result={activationResult}
-                isAuthenticated={isAuthenticated}
+                result={state.activationResult}
+                isAuthenticated={state.isAuthenticated}
                 loginPath={loginPath}
                 homePath={homePath}
               />
-            ) : statusQuery.isPending || statusQuery.isError ? (
+            ) : state.statusQuery.isPending || state.statusQuery.isError ? (
               <ActivateLocalNodeStatusFallback
-                isPending={statusQuery.isPending}
-                errorMessage={statusQuery.error?.message}
-                onRetry={() => void statusQuery.refetch()}
+                isPending={state.statusQuery.isPending}
+                title={state.statusError?.title}
+                errorMessage={state.statusError?.message}
+                supportRef={state.statusError?.supportRef}
+                isRetryable={state.statusError?.isRetryable}
+                onRetry={() => void state.statusQuery.refetch()}
               />
-            ) : isEnrolled && status ? (
+            ) : (state.needsReauth || state.reauthorized) && state.status ? (
+              <ActivateLocalNodeReauthorizeCard
+                status={state.status}
+                isAuthenticated={state.isAuthenticated}
+                canReauthorize={state.canReauthorize}
+                loginPath={loginPath}
+                homePath={homePath}
+                onReauthorized={() => state.setReauthorized(true)}
+              />
+            ) : state.isEnrolled && state.status ? (
               <ActivateLocalNodeEnrolledCard
-                status={status}
-                isAuthenticated={isAuthenticated}
+                status={state.status}
+                isAuthenticated={state.isAuthenticated}
                 loginPath={loginPath}
                 homePath={homePath}
               />
             ) : (
               <ActivateLocalNodeForm
-                defaultCloudBaseUrl={status?.cloud_base_url ?? ''}
-                isActivating={activateMutation.isPending}
-                onActivate={activateMutation.mutateAsync}
+                defaultCloudBaseUrl={state.status?.cloud_base_url ?? ''}
+                isActivating={state.activateMutation.isPending}
+                onActivate={state.activateMutation.mutateAsync}
               />
             )}
           </div>
         </Card>
 
-        <div className="mt-4 text-center">
+        <div className="mt-5 text-center">
           <Link
             to={loginPath}
-            className="text-body-sm text-text-secondary hover:text-primary focus-visible:ring-primary/40 inline-flex items-center gap-1.5 rounded-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            className="text-body-sm text-text-secondary hover:text-primary focus-visible:ring-primary/30 inline-flex items-center gap-1.5 rounded-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
           >
             <ArrowLeft
               className="h-3.5 w-3.5"

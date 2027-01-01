@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import {
@@ -8,7 +8,11 @@ import {
   useSyncLocalNodeMutation,
 } from '../lib/api/useLocalNode';
 import { canAccessEnrolledBranch, canRetrySync } from '../lib/auth/permissions';
-import { PATHS } from '../routes/paths';
+import {
+  PATHS,
+  normalizePathname,
+  resolvePostNodeSwitchPath,
+} from '../routes/paths';
 import { buildWorkspaceStatusSummary } from './workspaceStatusMeta';
 
 export function useWorkspaceStatusPopover(
@@ -19,6 +23,7 @@ export function useWorkspaceStatusPopover(
   const { activeNode, switchNode, hasAnyRole, hasRole } = auth;
   const isLocal = activeNode === 'branchLocal';
   const online = useOnlineStatus();
+  const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [isSwitching, setIsSwitching] = useState(false);
@@ -87,6 +92,7 @@ export function useWorkspaceStatusPopover(
   const handleSwitchNode = async () => {
     if (isSwitching || auth.isSwitchingNode || syncMutation.isSyncing) return;
     const target = isLocal ? 'cloud' : 'branchLocal';
+    const currentPath = `${normalizePathname(location.pathname)}${location.search}`;
     setOpen(false);
     setIsSwitching(true);
     try {
@@ -94,6 +100,15 @@ export function useWorkspaceStatusPopover(
       await switchNode(target);
       if (!auth.getIsAuthenticated() || !auth.hasNodeSession(target)) {
         navigate(PATHS.LOGIN, { replace: true });
+      } else {
+        const nextPath = resolvePostNodeSwitchPath(
+          location.pathname,
+          location.search,
+          target
+        );
+        if (nextPath !== currentPath) {
+          navigate(nextPath, { replace: true });
+        }
       }
     } finally {
       setIsSwitching(false);
@@ -108,6 +123,10 @@ export function useWorkspaceStatusPopover(
     branchName: status?.branch_name,
     branchCode: status?.branch_code,
     pendingCount: status?.pending_outbox_count ?? 0,
+    parkedCount: status?.parked_outbox_count ?? 0,
+    authFailed: status?.auth_failed === true,
+    conflictHalted: status?.conflict_halted === true,
+    lastSyncErrorMessage: status?.last_sync_error_message,
     organizationCode: auth.organizationCode,
     canRetrySync: Boolean(retrySyncKey),
     conflictCount,

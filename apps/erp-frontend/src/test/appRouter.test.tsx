@@ -44,6 +44,8 @@ import { tokenStorage } from '../lib/auth/tokenStorage';
 import {
   handlers,
   ADMIN_MOCK_USER,
+  PHARMACIST_MOCK_USER,
+  resetMockBrainState,
   resetMockCapabilities,
   resetMockLocalNode,
   resetMockSales,
@@ -164,6 +166,7 @@ beforeAll(async () => {
     import('../features/auth/pages/LoginPage'),
     import('../features/auth/pages/ChangePasswordPage'),
     import('../features/dashboard/pages/DashboardPage'),
+    import('../features/audit/pages/AuditAndSettingsPage'),
     import('../features/branches/pages/BranchesPage'),
     import('../features/branches/pages/ActivateBranchPage'),
     import('../features/branches/pages/BranchEnrollmentPage'),
@@ -182,6 +185,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  resetMockBrainState();
   resetMockCapabilities();
   resetMockLocalNode();
   resetMockSales();
@@ -201,6 +205,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.mocked(window.scrollTo).mockRestore();
   server.resetHandlers();
+  resetMockBrainState();
   resetMockCapabilities();
   resetMockLocalNode();
   resetMockSales();
@@ -217,7 +222,7 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('Application router', () => {
-  it('refreshes the active Dashboard draft counter immediately on create and cancel', async () => {
+  it('refreshes active Dashboard overview cache on sales order create and cancel while keeping Held orders out of Needs Attention', async () => {
     const branchId = MOCK_BRANCH_IDS.DOWNTOWN;
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
     setMockLocalNodeState({ is_enrolled: true });
@@ -245,13 +250,19 @@ describe('Application router', () => {
         ),
       }
     );
-    const expectDrafts = async (count: string) => {
-      const tile = await screen.findByRole('link', {
-        name: /held orders?/i,
+    await screen.findByText("Today's Sales");
+    expect(screen.queryByRole('link', { name: /held orders?/i })).toBeNull();
+    const expectCachedDrafts = async (count: number) => {
+      await waitFor(() => {
+        const entries = queryClient.getQueriesData<{
+          open_draft_orders_count?: number;
+        }>({ queryKey: ['dashboard', 'overview'] });
+        expect(
+          entries.some(([, data]) => data?.open_draft_orders_count === count)
+        ).toBe(true);
       });
-      expect(await within(tile).findByText(count)).toBeDefined();
     };
-    await expectDrafts('1');
+    await expectCachedDrafts(1);
     const created = await act(() =>
       result.current.create.mutateAsync({
         payload: {
@@ -266,7 +277,8 @@ describe('Application router', () => {
         },
       })
     );
-    await expectDrafts('2');
+    await expectCachedDrafts(2);
+    expect(screen.queryByRole('link', { name: /held orders?/i })).toBeNull();
     await act(() =>
       result.current.cancel.mutateAsync({
         branchId,
@@ -274,7 +286,7 @@ describe('Application router', () => {
         payload: { reason: 'Customer left' },
       })
     );
-    await expectDrafts('1');
+    await expectCachedDrafts(1);
   });
 
   it('opens an organization screen for an Admin on Cloud and renders shell context', async () => {
@@ -379,7 +391,7 @@ describe('Application router', () => {
     ).toBeDefined();
     expect(
       screen.getByText(
-        'Branch changes and enrollment tokens require the Cloud deployment.'
+        'Branch changes and device activation codes require Central Office.'
       )
     ).toBeDefined();
     cleanup();
@@ -389,7 +401,7 @@ describe('Application router', () => {
       await screen.findByRole('heading', { name: 'Employees' })
     ).toBeDefined();
     expect(
-      screen.getByText('Employee changes require the Cloud deployment.')
+      screen.getByText('Employee changes require Central Office.')
     ).toBeDefined();
     cleanup();
 
@@ -398,7 +410,7 @@ describe('Application router', () => {
       await screen.findByRole('heading', { name: 'User Accounts' })
     ).toBeDefined();
     expect(
-      screen.getByText('User account changes require the Cloud deployment.')
+      screen.getByText('User account changes require Central Office.')
     ).toBeDefined();
   });
 
@@ -990,27 +1002,58 @@ describe('Application router', () => {
   );
 
   it.each([2, 3] as const)(
-    'opens read-only Cloud sales routes on stage %i',
+    'redirects Cloud /sales-orders to /sales-invoices and renders context-aware back links + Sales & Returns topbar on /sales-orders/:id (stage %i)',
     async (stage) => {
+      const user = userEvent.setup();
       setMockCapabilities({ stage, runtime_mode: 'Cloud' });
+      const currentUser = await loginMockSalesUser(ADMIN_MOCK_USER.username);
       useAuthStore.setState({
-        currentUser: buildUser({
+        currentUser: {
+          ...currentUser,
           runtime_mode: 'Cloud',
           scopes: ['inventory:read', 'sales:read'],
-        }),
+        },
         organizationCode: 'MEDCARE',
         isAuthenticated: true,
         isInitializing: false,
       });
 
-      renderRouter(PATHS.SALES_ORDERS);
+      const { memoryRouter } = renderRouter(PATHS.SALES_ORDERS);
       expect(
-        await screen.findByRole('heading', { name: 'Sales Orders' })
+        await screen.findByRole('heading', { name: 'Sales & Returns' })
       ).toBeDefined();
+      expect(memoryRouter.state.location.pathname).toBe(PATHS.SALES_INVOICES);
       expect(screen.queryByRole('link', { name: 'POS' })).toBeNull();
-      expect(
-        screen.getByRole('link', { name: 'Sales & Returns' })
-      ).toBeDefined();
+      expect(within(getTopbar()).queryByText('POS')).toBeNull();
+      expect(within(getTopbar()).getByText('Sales & Returns')).toBeDefined();
+      cleanup();
+
+      // Direct visit to COMPLETED order on Cloud: Topbar says Sales & Returns (never POS) & Back goes to /sales-invoices (not ?tab=held)
+      renderRouter(
+        buildSalesOrderDetailPath(MOCK_SALES_IDS.ORDER_DT_COMPLETED_PARTIAL)
+      );
+      const backCompleted = await screen.findByRole('link', {
+        name: 'Back to Sales & Returns',
+      });
+      expect(backCompleted.getAttribute('href')).toBe(PATHS.SALES_INVOICES);
+      expect(within(getTopbar()).queryByText('POS')).toBeNull();
+      expect(within(getTopbar()).getByText('Sales & Returns')).toBeDefined();
+      cleanup();
+
+      // Opening source order from SalesInvoiceDetailPage returns to that invoice via Back to Invoice
+      renderRouter(
+        buildSalesInvoiceDetailPath(MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN)
+      );
+      await user.click(
+        await screen.findByRole('link', { name: 'View source order' })
+      );
+      const backToInvoice = await screen.findByRole('link', {
+        name: 'Back to Invoice',
+      });
+      expect(backToInvoice.getAttribute('href')).toBe(
+        buildSalesInvoiceDetailPath(MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN)
+      );
+      expect(within(getTopbar()).getByText('Sales & Returns')).toBeDefined();
     }
   );
 
@@ -1051,7 +1094,7 @@ describe('Application router', () => {
         if (runtimeMode === 'BranchLocal') {
           expect(
             screen.getByText(
-              'Password changes must be performed while connected to Cloud Hub (and will sync automatically to this branch).'
+              'Password changes must be performed while connected to Central Office (and will sync automatically to this branch).'
             )
           ).toBeDefined();
           expect(screen.queryByLabelText('Current password')).toBeNull();
@@ -1474,5 +1517,117 @@ describe('BranchLocal Sync Now', () => {
       '/api/v1/local-node/sync-now',
       '/api/v1/local-node/sync-now',
     ]);
+  });
+
+  it('wires Cloud Dashboard Smart Stock Alerts audit link and Inventory AI risk indicators via router', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    const currentUser = await loginMockSalesUser(ADMIN_MOCK_USER.username);
+    useAuthStore.setState({
+      currentUser,
+      activeBranchId: null,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      activeNode: 'cloud',
+    });
+
+    const dash = renderRouter(PATHS.HOME);
+    expect(await screen.findByText('Smart Stock Alerts')).toBeDefined();
+    expect(
+      (
+        await screen.findByRole('link', { name: /Pending Approvals/i })
+      ).getAttribute('href')
+    ).toBe(`${PATHS.AI}?tab=approvals`);
+    dash.unmount();
+
+    renderRouter(PATHS.INVENTORY);
+    expect(await screen.findByText(/AI stock alerts:/i)).toBeDefined();
+  });
+
+  it('routes /ai and redirects /audit?tab=ai for Cloud Admin and Pharmacist while blocking Cashier (403) and BranchLocal', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    const adminUser = await loginMockSalesUser(ADMIN_MOCK_USER.username);
+    useAuthStore.setState({
+      currentUser: adminUser,
+      activeBranchId: null,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      activeNode: 'cloud',
+    });
+
+    const adminView = renderRouter(PATHS.AI);
+    expect(
+      await screen.findByRole('heading', { name: 'AI Insights' })
+    ).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Smart Alerts' })).toBeDefined();
+    expect(
+      screen.getByRole('tab', { name: 'Pending Approvals' })
+    ).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Demand Forecasts' })).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: /AI Sync & Job Health/i })
+    ).toBeDefined();
+    adminView.unmount();
+
+    const redirectView = renderRouter(`${PATHS.AUDIT}?tab=ai`);
+    expect(
+      await screen.findByRole('heading', { name: 'AI Insights' })
+    ).toBeDefined();
+    redirectView.unmount();
+
+    const pharmUser = await loginMockSalesUser(PHARMACIST_MOCK_USER.username);
+    useAuthStore.setState({
+      currentUser: pharmUser,
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      activeNode: 'cloud',
+    });
+    const pharmView = renderRouter(PATHS.AI);
+    expect(
+      await screen.findByRole('heading', { name: 'AI Insights' })
+    ).toBeDefined();
+    expect(
+      screen.queryByRole('button', { name: /AI Sync & Job Health/i })
+    ).toBeNull();
+    pharmView.unmount();
+
+    // Cashier on Cloud -> 403
+    useAuthStore.setState({
+      currentUser: buildUser({
+        username: 'cashier@medcare.test',
+        role: 'Cashier',
+        branch_scope: 'ASSIGNED',
+        branch_ids: [BRANCH_DT_ID],
+        scopes: ['inventory:read', 'sales:read', 'sales:write'],
+        runtime_mode: 'Cloud',
+      }),
+      activeBranchId: BRANCH_DT_ID,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      activeNode: 'cloud',
+    });
+    const cashierView = renderRouter(PATHS.AI);
+    expect(await screen.findByTestId('role-gate-forbidden')).toBeDefined();
+    cashierView.unmount();
+
+    // Admin on BranchLocal -> blocked by RuntimeGate
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    setMockLocalNodeState({ is_enrolled: true });
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    useAuthStore.setState({
+      currentUser: buildUser({
+        role: 'Admin',
+        runtime_mode: 'BranchLocal',
+        branch_scope: 'ASSIGNED',
+        branch_ids: [BRANCH_DT_ID],
+      }),
+      activeBranchId: BRANCH_DT_ID,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      activeNode: 'branchLocal',
+    });
+    renderRouter(PATHS.AI);
+    expect(await screen.findByTestId('role-gate-forbidden')).toBeDefined();
   });
 });

@@ -1,8 +1,15 @@
-import { formatApiErrorMessage } from '../../../../lib/api/errorFormatting';
+import { ApiClientError } from '../../../../lib/api/client';
+import {
+  type ErrorFeedback,
+  formatFriendlyApiErrorMessage,
+  isTechnicalProtocolField,
+  queryErrorFeedback,
+} from '../../../../lib/api/errorFormatting';
 import { formatUtcTimestamp } from '../../../../lib/dateUtils';
 import {
   formatBranchLabel,
   formatCurrencyAmount,
+  formatQuantity,
 } from '../../../../lib/formatCurrencyAmount';
 import {
   getPaymentMethodLabel,
@@ -24,10 +31,7 @@ export {
 };
 
 export function formatNumericQty(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return 'Unavailable';
-  }
-  return String(Number(value.toPrecision(12)));
+  return formatQuantity(value, 'Unavailable');
 }
 
 export function formatTaxRatePercent(rate: number | null | undefined): string {
@@ -57,7 +61,7 @@ export function getInvoiceStatusBadgeVariant(
 ): BadgeVariant {
   switch (status) {
     case 'ISSUED':
-      return 'neutral';
+      return 'success';
     default: {
       const exhaustive: never = status;
       return exhaustive;
@@ -102,5 +106,31 @@ export function formatInvoicesError(
   if (!isError) {
     return null;
   }
-  return formatApiErrorMessage(error, 'Unable to load sales invoices.');
+  const details =
+    error instanceof ApiClientError &&
+    (error.code === 'VALIDATION_ERROR' || error.status === 422)
+      ? error.details
+          .filter((detail) => !isTechnicalProtocolField(detail.field))
+          .map((detail) => detail.issue)
+      : undefined;
+  return formatFriendlyApiErrorMessage(
+    error,
+    'Unable to load sales invoices.',
+    details
+  );
+}
+
+export function describeInvoicesQueryError(
+  isError: boolean,
+  error: unknown,
+  fallbackTitle = 'Could not load sales invoices',
+  fallbackMessage = 'Unable to load sales invoices.'
+): (ErrorFeedback & { title: string; isRetryable: boolean }) | null {
+  if (!isError) {
+    return null;
+  }
+  return queryErrorFeedback(error, {
+    fallbackTitle,
+    fallbackMessage,
+  });
 }

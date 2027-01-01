@@ -23,8 +23,7 @@ export interface EmployeeFormFieldsProps {
   errors: FieldErrors<EmployeeFormValues>;
 }
 
-const IMMUTABLE_BRANCH_HINT =
-  'Home branch changes require the Cloud deployment.';
+const IMMUTABLE_BRANCH_HINT = 'Home branch changes require Central Office.';
 const IMMUTABLE_EMP_NO_HINT =
   'Employee number cannot be changed after creation.';
 
@@ -46,6 +45,8 @@ export function EmployeeFormFields({
         <Select
           label="Home branch"
           options={branchOptions}
+          required
+          data-autofocus={!isEdit ? '' : undefined}
           disabled={disabled || isBranchDisabled}
           hint={isEdit && !canEditBranch ? IMMUTABLE_BRANCH_HINT : undefined}
           error={errors.branch_id?.message}
@@ -65,9 +66,10 @@ export function EmployeeFormFields({
         />
         <Input
           label="Full name"
-          placeholder="e.g. Full name"
+          placeholder="e.g. Sara Hassan"
           maxLength={150}
           required
+          data-autofocus={isEdit ? '' : undefined}
           disabled={disabled}
           error={errors.full_name?.message}
           {...register('full_name')}
@@ -122,19 +124,24 @@ export function EmployeeFormFields({
         </Alert>
       ) : null}
 
-      <AddressFields
-        registrations={buildEmployeeAddressRegistrations(register)}
-        errors={errors.address}
-        disabled={disabled}
-      />
+      <div className="border-border border-t pt-4">
+        <AddressFields
+          registrations={buildEmployeeAddressRegistrations(register)}
+          errors={errors.address}
+          disabled={disabled}
+        />
+      </div>
 
       {isEdit ? (
-        <EmployeeFormStatusSection
-          initialIsActive={initialIsActive}
-          protectionReason={protectionReason}
-          disabled={disabled}
-          control={control}
-        />
+        <div className="border-border border-t pt-4">
+          <EmployeeFormStatusSection
+            initialIsActive={initialIsActive}
+            protectionReason={protectionReason}
+            error={errors.is_active?.message}
+            disabled={disabled}
+            control={control}
+          />
+        </div>
       ) : null}
     </>
   );

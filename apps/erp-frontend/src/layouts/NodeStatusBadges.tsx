@@ -25,7 +25,7 @@ export function NodeStatusBadges({
   const branch = [status?.branch_code?.trim(), status?.branch_name?.trim()]
     .filter(Boolean)
     .join(' - ');
-  const branchLabel = branch ? 'BranchLocal: ' + branch : 'BranchLocal';
+  const branchLabel = branch ? 'Branch Terminal: ' + branch : 'Branch Terminal';
   return (
     <>
       <Badge
@@ -48,17 +48,25 @@ export function NodeStatusBadges({
                 </>
               )}
               <span className="shrink-0">
-                {runtime === null ? 'Runtime unavailable' : 'Cloud Hub'}
+                {runtime === null ? 'Runtime unavailable' : 'Central Office'}
               </span>
             </>
           )}
         </span>
       </Badge>
+      {isLocal && status && status.auth_failed && (
+        <Badge variant="danger">Re-auth Needed</Badge>
+      )}
       {isLocal && status && (
         <Badge
           variant={status.pending_outbox_count > 0 ? 'warning' : 'neutral'}
         >
           {`Pending Sync: ${status.pending_outbox_count}`}
+        </Badge>
+      )}
+      {isLocal && status && status.parked_outbox_count > 0 && (
+        <Badge variant="warning">
+          {`Parked: ${status.parked_outbox_count}`}
         </Badge>
       )}
       {isLocal && unavailable && (

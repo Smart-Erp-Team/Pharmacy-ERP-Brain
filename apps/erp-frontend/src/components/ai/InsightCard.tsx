@@ -1,5 +1,5 @@
 import { Clock, Sparkles } from 'lucide-react';
-import { formatUtcTimestamp } from '../../lib/dateUtils';
+import { formatLocalTimestamp } from '../../lib/dateUtils';
 import { Badge, type BadgeVariant } from '../ui/Badge';
 import { Card, CardHeader } from '../ui/Card';
 
@@ -29,7 +29,7 @@ function getSeverityBadgeConfig(severity: InsightSeverity): {
     case 'medium':
       return { label: 'Medium', variant: 'warning' };
     case 'low':
-      return { label: 'Low', variant: 'success' };
+      return { label: 'Low', variant: 'info' };
     case 'unassessed':
       return { label: 'Unassessed', variant: 'neutral' };
     default: {
@@ -61,15 +61,14 @@ function formatGeneratedTimestamp(
   const parsedMs = Date.parse(trimmed);
   if (Number.isNaN(parsedMs)) return { label: trimmed, isoDateTime: null };
   return {
-    label: formatUtcTimestamp(trimmed, trimmed),
+    label: formatLocalTimestamp(trimmed, trimmed),
     isoDateTime: new Date(parsedMs).toISOString(),
   };
 }
 
 /**
- * Presentational AI insight card (DESIGN.md §4 and §7).
- * Displays an AI-generated signal with severity, optional confidence percentage,
- * and optional generation timestamp without inventing missing telemetry.
+ * Presentational AI insight card with restrained `--color-ai` left accent bar,
+ * severity pill, optional confidence percentage, and timestamp.
  */
 export function InsightCard({
   title,
@@ -90,7 +89,9 @@ export function InsightCard({
     formattedConfidence !== null || formattedTimestamp !== null;
 
   return (
-    <Card className={className}>
+    <Card
+      className={`border-l-ai overflow-hidden border-l-[3px] ${className}`.trim()}
+    >
       <CardHeader
         title={title}
         action={
@@ -99,21 +100,21 @@ export function InsightCard({
           </Badge>
         }
       />
-      <div className="flex flex-col gap-3 p-4">
+      <div className="flex flex-col gap-3.5 p-5">
         <div className="flex items-start gap-3">
           <span
-            className="bg-ai-soft text-ai mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm"
+            className="bg-ai-soft text-ai mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md"
             aria-hidden="true"
           >
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="h-4 w-4" strokeWidth={1.75} />
           </span>
-          <p className="text-body text-text-secondary leading-relaxed">
+          <p className="text-body-sm text-text-secondary leading-relaxed">
             {description}
           </p>
         </div>
 
         {hasMetadata ? (
-          <div className="border-border text-body-sm text-text-muted flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+          <div className="border-border text-caption text-text-muted flex flex-wrap items-center justify-between gap-2 border-t pt-3 tabular-nums">
             {formattedConfidence !== null ? (
               <span>
                 Confidence:{' '}
@@ -123,7 +124,7 @@ export function InsightCard({
               </span>
             ) : null}
             {formattedTimestamp !== null ? (
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>
                   Generated:{' '}

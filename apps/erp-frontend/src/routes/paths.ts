@@ -5,6 +5,7 @@ import { matchPath } from 'react-router-dom';
  */
 
 import { hasAllPermissions, hasAnyRole } from '../lib/auth/permissions';
+export { resolvePostNodeSwitchPath } from '../lib/routeCompatibility';
 import type {
   ErpStage,
   PermissionScope,
@@ -23,6 +24,7 @@ export const PATHS = {
   USERS: '/users',
   TEAM: '/team',
   AUDIT: '/audit',
+  AI: '/ai',
   PRODUCTS: '/products',
   INVENTORY: '/inventory',
   SALES_ORDERS: '/sales-orders',
@@ -61,6 +63,7 @@ const REDIRECTABLE_ROUTE_PATTERNS: readonly string[] = [
   PATHS.USERS,
   PATHS.TEAM,
   PATHS.AUDIT,
+  PATHS.AI,
   PATHS.PRODUCTS,
   PATHS.INVENTORY,
   PATHS.SALES_ORDERS,
@@ -173,7 +176,7 @@ const canOpenPath = (
       hasAllPermissions(scopes, ['user:admin'])
     );
   }
-  if (pathname === PATHS.AUDIT) {
+  if (pathname === PATHS.AUDIT || pathname === PATHS.AI) {
     return (
       runtime === 'Cloud' &&
       hasAnyRole(roles, ['Admin', 'Pharmacist']) &&
@@ -183,8 +186,16 @@ const canOpenPath = (
   if (pathname === PATHS.PRODUCTS || pathname === PATHS.INVENTORY) {
     return hasAllPermissions(scopes, ['inventory:read']);
   }
+  if (matchesPattern(pathname, PATHS.SALES_ORDERS)) {
+    if (runtime === 'Cloud') {
+      return false;
+    }
+    if (stage !== undefined && stage !== null && stage < 2) {
+      return false;
+    }
+    return hasAllPermissions(scopes, ['sales:read']);
+  }
   if (
-    matchesPattern(pathname, PATHS.SALES_ORDERS) ||
     matchesPattern(pathname, PATHS.SALES_ORDER_DETAIL) ||
     matchesPattern(pathname, PATHS.SALES_INVOICES) ||
     matchesPattern(pathname, PATHS.SALES_INVOICE_DETAIL) ||

@@ -1,11 +1,9 @@
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 import { useRef, useState } from 'react';
 import { toast } from '../../../lib/toast';
 import { useAuth } from '../../../hooks/useAuth';
 import type { Product, ProductUom } from '../../../types/api';
+import { formatCatalogMutationError } from '../schemas/catalogErrorMapper';
 import { usePatchProductUomMutation } from './useCatalogMutations';
 import { useProductUomsQuery } from './useCatalogQueries';
 
@@ -46,9 +44,12 @@ export function useProductUomsTab(product: Product, parentCanWrite = true) {
         `UOM "${uom.uom_code}" marked ${next ? 'active' : 'inactive'}`
       );
     } catch (err) {
-      toast.error(formatApiErrorMessage(err, 'Unable to update UOM status.'), {
-        supportRef: getServerSupportTraceId(err),
-      });
+      toast.error(
+        formatCatalogMutationError(err, 'Unable to update UOM status.'),
+        {
+          supportRef: getServerSupportTraceId(err),
+        }
+      );
     } finally {
       togglingIdsRef.current.delete(id);
       setTogglingIds((p) => p.filter((x) => x !== id));

@@ -1,26 +1,13 @@
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../../lib/api/errorFormatting';
-import { useRef, useState } from 'react';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { Ban } from 'lucide-react';
-import { useForm, useWatch } from 'react-hook-form';
-import { toast } from '../../../../lib/toast';
-import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Button } from '../../../../components/ui/Button';
+import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Modal } from '../../../../components/ui/Modal';
 import { Select } from '../../../../components/ui/Select';
 import { Textarea } from '../../../../components/ui/Textarea';
-import { useCancelSalesOrderMutation } from '../../hooks/useSalesOrders';
-import { applyCancelOrderApiError } from '../../schemas/salesOrderErrorMapper';
+import { useCancelOrderForm } from '../../hooks/useCancelOrderForm';
 import {
   CANCEL_ORDER_REASON_OPTIONS,
-  CANCEL_ORDER_REASON_OTHER,
   CANCEL_REASON_MAX_LENGTH,
-  cancelSalesOrderFormSchema,
-  toCancelSalesOrderPayload,
-  type CancelSalesOrderFormValues,
 } from '../../schemas/salesOrderSchema';
 
 export interface CancelOrderModalProps {
@@ -36,46 +23,19 @@ export function CancelOrderModal({
   branchId,
   onClose,
 }: CancelOrderModalProps) {
-  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
-  const submitting = useRef(false);
-  const cancelMutation = useCancelSalesOrderMutation();
   const {
-    register,
-    handleSubmit,
-    setError,
-    control,
-    formState: { errors, isSubmitting },
-  } = useForm<CancelSalesOrderFormValues>({
-    resolver: zodResolver(cancelSalesOrderFormSchema),
-    defaultValues: { reason_choice: '', custom_reason: '' },
-    mode: 'onTouched',
-  });
-
-  const [choice, customReason] = useWatch({
-    control,
-    name: ['reason_choice', 'custom_reason'],
-  });
-  const custom = choice === CANCEL_ORDER_REASON_OTHER;
-  const busy = isSubmitting || cancelMutation.isPending;
-  const onSubmit = async (values: CancelSalesOrderFormValues) => {
-    if (submitting.current) return;
-    submitting.current = true;
-    setSubmitError(null);
-    try {
-      await cancelMutation.mutateAsync({
-        orderId,
-        branchId,
-        payload: toCancelSalesOrderPayload(values),
-      });
-      toast.success(`Draft order ${orderNo} cancelled.`);
-      onClose();
-    } catch (error: unknown) {
-      submitting.current = false;
-      setSubmitError(
-        errorFeedback(error, applyCancelOrderApiError(error, setError, custom))
-      );
-    }
-  };
+    form: {
+      register,
+      handleSubmit,
+      formState: { errors },
+    },
+    submitError,
+    setSubmitError,
+    custom,
+    customReason,
+    busy,
+    onSubmit,
+  } = useCancelOrderForm(orderId, orderNo, branchId, onClose);
 
   return (
     <Modal
@@ -97,7 +57,7 @@ export function CancelOrderModal({
             variant="danger"
             isLoading={busy}
           >
-            Confirm Cancellation
+            Cancel Draft Order
           </Button>
         </>
       }
@@ -113,9 +73,13 @@ export function CancelOrderModal({
           deducted or reserved.
         </p>
 
-        <ErrorAlert title="Cancellation failed" error={submitError} />
+        <ErrorAlert
+          title={submitError?.title ?? 'Cancellation failed'}
+          error={submitError}
+        />
 
         <Select
+          data-autofocus
           label="Cancellation reason (optional)"
           options={CANCEL_ORDER_REASON_OPTIONS}
           disabled={busy}

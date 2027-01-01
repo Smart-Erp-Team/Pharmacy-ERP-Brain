@@ -35,10 +35,10 @@ export function PosCartSummaryFooter({
     (estimatedTotal === null || estimatedTotal > 0);
 
   return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-4 border-t px-4 py-3">
-      <div className="flex flex-wrap items-center gap-6 tabular-nums">
+    <div className="border-border bg-background/40 flex flex-wrap items-center justify-between gap-4 rounded-b-lg border-t px-4 py-3.5">
+      <div className="flex flex-wrap items-baseline gap-6 tabular-nums">
         <div className="flex flex-col">
-          <span className="text-caption text-text-muted uppercase">
+          <span className="text-caption text-text-muted font-medium">
             Estimated Subtotal ({lineCount} {lineCount === 1 ? 'line' : 'lines'}
             )
           </span>
@@ -47,7 +47,7 @@ export function PosCartSummaryFooter({
           </span>
         </div>
         <div className="flex flex-col">
-          <span className="text-caption text-text-muted uppercase">
+          <span className="text-caption text-text-muted font-medium">
             Estimated Tax
           </span>
           <span className="text-body text-text font-semibold">
@@ -55,10 +55,10 @@ export function PosCartSummaryFooter({
           </span>
         </div>
         <div className="flex flex-col">
-          <span className="text-caption text-text-muted uppercase">
+          <span className="text-caption text-text-muted font-medium">
             Estimated Total
           </span>
-          <span className="text-title text-text">
+          <span className="text-metric text-text font-bold tracking-tight">
             {formatCurrencyAmount(estimatedTotal, currency)}
           </span>
         </div>

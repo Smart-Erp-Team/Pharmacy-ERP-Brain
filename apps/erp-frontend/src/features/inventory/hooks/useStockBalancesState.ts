@@ -6,10 +6,7 @@ import {
   useDebouncedValue,
 } from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import {
   DEFAULT_PAGE_SIZE,
   hasNextNumberedPage,
@@ -46,7 +43,7 @@ const STOCK_STATUS_LABELS: Record<InventoryStockStatusFilter, string> = {
   IN_STOCK: 'In Stock',
   LOW_STOCK: 'Low Stock',
   OUT_OF_STOCK: 'Out of Stock',
-  NEAR_EXPIRY: 'Near Expiry',
+  NEAR_EXPIRY: 'Expiring soon',
   EXPIRED: 'Expired',
 };
 
@@ -208,6 +205,27 @@ export function useBalanceProductDetails(
       ? Date.parse(today) + (days > 0 ? days : 30) * 86400000
       : null;
 
+  const rawError =
+    dated && calendar.isError
+      ? calendar.error
+      : hasRuleError
+        ? cachedCatalogPage.isError
+          ? cachedCatalogPage.error
+          : fallbackProduct.error
+        : null;
+  const errorFeedback = rawError
+    ? queryErrorFeedback(rawError, {
+        fallbackTitle:
+          dated && calendar.isError
+            ? 'Could not load business date'
+            : 'Could not load expiry alert rule',
+        fallbackMessage:
+          dated && calendar.isError
+            ? 'Could not load the pharmacy business date to highlight expired batches.'
+            : 'Could not load the expiry alert threshold for this medicine.',
+      })
+    : null;
+
   return {
     today,
     cutoff,
@@ -217,6 +235,7 @@ export function useBalanceProductDetails(
         : hasRuleError
           ? 'Retry expiry alert rule'
           : null,
+    errorFeedback,
     retry: calendar.isError
       ? calendar.retry
       : cachedCatalogPage.isError
@@ -377,6 +396,19 @@ export function useStockBalancesState(branchId: string) {
     if (locationsQ.isError) void locationsQ.refetch();
   };
 
+  const balancesErrorFeedback = balancesQ.isError
+    ? queryErrorFeedback(balancesQ.error, {
+        fallbackTitle: 'Could not load stock balances',
+        fallbackMessage: 'Unable to retrieve balances for this branch.',
+      })
+    : null;
+  const lookupErrorFeedback = locationsQ.isError
+    ? queryErrorFeedback(locationsQ.error, {
+        fallbackTitle: 'Some lookup details are unavailable',
+        fallbackMessage: 'Location choices may be incomplete.',
+      })
+    : null;
+
   return {
     search,
     setSearch,
@@ -408,21 +440,15 @@ export function useStockBalancesState(branchId: string) {
     isLoading: balancesQ.isLoading,
     showInitialSkeleton,
     isUpdating,
+    isRetrying: balancesQ.isFetching,
+    isRetryingLookups: locationsQ.isFetching,
     isError: balancesQ.isError,
-    errorMessage: balancesQ.isError
-      ? formatApiErrorMessage(
-          balancesQ.error,
-          'Unable to retrieve balances for this branch.'
-        )
-      : null,
-    supportRef: getServerSupportTraceId(balancesQ.error),
-    lookupErrorMessage: locationsQ.isError
-      ? formatApiErrorMessage(
-          locationsQ.error,
-          'Location choices may be incomplete.'
-        )
-      : null,
-    lookupSupportRef: getServerSupportTraceId(locationsQ.error),
+    errorFeedback: balancesErrorFeedback,
+    errorMessage: balancesErrorFeedback?.message ?? null,
+    supportRef: balancesErrorFeedback?.supportRef,
+    lookupErrorFeedback,
+    lookupErrorMessage: lookupErrorFeedback?.message ?? null,
+    lookupSupportRef: lookupErrorFeedback?.supportRef,
     hasLookupError: locationsQ.isError,
     clearFilters,
     handlePageChange,

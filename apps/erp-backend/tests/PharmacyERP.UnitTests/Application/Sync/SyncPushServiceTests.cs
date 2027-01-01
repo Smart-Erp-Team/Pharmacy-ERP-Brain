@@ -64,9 +64,10 @@ public sealed class SyncPushServiceTests
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value);
         Assert.False(string.IsNullOrWhiteSpace(result.Value!.RuntimeCredential));
-        Assert.Equal(Now.AddHours(24), result.Value.CredentialExpiry);
+        Assert.Equal(Now.AddDays(30), result.Value.CredentialExpiry);
+        Assert.Equal(Now, result.Value.IssuedAt);
         Assert.Equal(Now, enrollment.UsedAt);
-        Assert.Equal(Now.AddHours(24), enrollment.RuntimeCredentialExpiresAt);
+        Assert.Equal(Now.AddDays(30), enrollment.RuntimeCredentialExpiresAt);
 
         var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(result.Value.RuntimeCredential));
         Assert.NotNull(enrollment.RuntimeCredentialHash);

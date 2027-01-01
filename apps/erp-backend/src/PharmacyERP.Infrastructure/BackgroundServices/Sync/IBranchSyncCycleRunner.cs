@@ -23,12 +23,27 @@ public interface IBranchSyncLifecycleLockHandle
 }
 
 /// <summary>
+/// Read-only in-memory status snapshot exposed by <see cref="BranchSyncBackgroundWorker"/>
+/// for <c>GET /api/v1/local-node/status</c>.
+/// </summary>
+public sealed record BranchSyncWorkerStatusSnapshot(
+    bool AuthFailed,
+    string? LastSyncErrorCode,
+    string? LastSyncErrorMessage,
+    bool ConflictHalted);
+
+/// <summary>
 /// Coordinates on-demand synchronization cycles and enrollment lifecycle notifications with the
 /// hosted <see cref="BranchSyncBackgroundWorker"/> instance without disturbing its <see cref="IHostedService"/>
 /// registration descriptor.
 /// </summary>
 public interface IBranchSyncCycleRunner
 {
+    /// <summary>
+    /// Returns the worker's current auth failure and conflict-halt status snapshot.
+    /// </summary>
+    BranchSyncWorkerStatusSnapshot GetStatusSnapshot()
+        => new(false, null, null, false);
     /// <summary>
     /// Executes one full synchronization cycle immediately, bypassing <c>Sync:WorkerEnabled=false</c>
     /// for explicit operator <c>/local-node/sync-now</c> requests.
@@ -63,6 +78,14 @@ internal sealed class BranchSyncCycleRunner : IBranchSyncCycleRunner
     public BranchSyncCycleRunner(IServiceProvider serviceProvider)
     {
         _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+    }
+
+    public BranchSyncWorkerStatusSnapshot GetStatusSnapshot()
+    {
+        var worker = FindHostedWorker() ?? _fallbackWorker;
+        return worker is not null
+            ? worker.GetStatusSnapshot()
+            : new BranchSyncWorkerStatusSnapshot(false, null, null, false);
     }
 
     public Task<BranchSyncCycleOutcome> RunSyncCycleNowAsync(CancellationToken ct = default)

@@ -33,6 +33,8 @@ export function BranchFormFields({
           label="Branch code"
           placeholder="e.g. BR-01"
           maxLength={30}
+          required
+          data-autofocus={!isEdit ? '' : undefined}
           disabled={isEdit || disabled}
           hint={
             isEdit
@@ -46,39 +48,45 @@ export function BranchFormFields({
           label="Branch name"
           placeholder="e.g. Downtown Branch"
           maxLength={150}
+          required
+          data-autofocus={isEdit ? '' : undefined}
           disabled={disabled}
           error={errors.name?.message}
           {...register('name')}
         />
       </div>
 
-      <AddressFields
-        registrations={{
-          line1: register('address.line1'),
-          line2: register('address.line2'),
-          city: register('address.city'),
-          region: register('address.region'),
-          postal_code: register('address.postal_code'),
-          country_code: register('address.country_code'),
-        }}
-        errors={errors.address}
-        disabled={disabled}
-      />
+      <div className="border-border border-t pt-4">
+        <AddressFields
+          registrations={{
+            line1: register('address.line1'),
+            line2: register('address.line2'),
+            city: register('address.city'),
+            region: register('address.region'),
+            postal_code: register('address.postal_code'),
+            country_code: register('address.country_code'),
+          }}
+          errors={errors.address}
+          disabled={disabled}
+        />
+      </div>
 
       {isEdit && canToggleStatus ? (
-        <Controller
-          name="is_active"
-          control={control}
-          render={({ field }) => (
-            <Toggle
-              label="Active branch"
-              description="Inactive branches remain in historical records but cannot enroll new terminals."
-              checked={field.value}
-              onChange={field.onChange}
-              disabled={disabled}
-            />
-          )}
-        />
+        <div className="border-border border-t pt-4">
+          <Controller
+            name="is_active"
+            control={control}
+            render={({ field }) => (
+              <Toggle
+                label="Active branch"
+                description="Inactive branches remain in historical records but cannot enroll new terminals."
+                checked={field.value}
+                onChange={field.onChange}
+                disabled={disabled}
+              />
+            )}
+          />
+        </div>
       ) : null}
     </>
   );

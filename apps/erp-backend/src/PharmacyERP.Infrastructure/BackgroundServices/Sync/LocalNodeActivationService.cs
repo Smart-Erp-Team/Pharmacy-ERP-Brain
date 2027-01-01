@@ -85,7 +85,9 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
             ? storedState.CloudBaseUrl
             : NormalizeOptionalUrl(_options.CloudBaseUrl);
         var lastBootstrapAt = storedState?.LastBootstrapAtUtc;
+        var credentialExpiresAt = storedState?.CredentialExpiresAt;
         var pendingOutboxCount = 0;
+        var parkedOutboxCount = 0;
 
         if (isEnrolled && branchId.HasValue)
         {
@@ -93,8 +95,11 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
             organizationId ??= localDetails.OrganizationId;
             branchCode ??= localDetails.BranchCode;
             branchName ??= localDetails.BranchName;
-            pendingOutboxCount = localDetails.PendingOutboxCount;
+            pendingOutboxCount = localDetails.ActivePendingOutboxCount;
+            parkedOutboxCount = localDetails.ParkedOutboxCount;
         }
+
+        var workerStatus = _syncCycleRunner.GetStatusSnapshot();
 
         return Result<LocalNodeStatusDto>.Success(new LocalNodeStatusDto(
             RuntimeMode: _runtimeMode.CurrentMode,
@@ -105,7 +110,13 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
             BranchName: branchName,
             CloudBaseUrl: cloudBaseUrl,
             LastBootstrapAt: lastBootstrapAt,
-            PendingOutboxCount: pendingOutboxCount));
+            PendingOutboxCount: pendingOutboxCount,
+            CredentialExpiresAt: credentialExpiresAt,
+            AuthFailed: workerStatus.AuthFailed,
+            LastSyncErrorCode: workerStatus.LastSyncErrorCode,
+            LastSyncErrorMessage: workerStatus.LastSyncErrorMessage,
+            ParkedOutboxCount: parkedOutboxCount,
+            ConflictHalted: workerStatus.ConflictHalted));
     }
 
     /// <inheritdoc />
@@ -119,6 +130,15 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
             return Result<ActivateLocalNodeResponse>.Failure(
                 ErrorCode.NOT_FOUND,
                 "Local node activation is only available on BranchLocal runtimes.");
+        }
+
+        // Security guard: anonymous /activate is strictly for virgin unenrolled terminals.
+        // Prevent unauthenticated callers from overwriting an enrolled node or redirecting cloud_base_url.
+        if (_runtimeMode.IsEnrolled || await HasExistingLocalNodeDataAsync(ct))
+        {
+            return Result<ActivateLocalNodeResponse>.Failure(
+                ErrorCode.CONFLICT,
+                "This BranchLocal terminal is already enrolled or initialized with local branch data. Use POST /api/v1/local-node/reauthorize to renew credentials for the same branch, or POST /api/v1/local-node/reset (Admin) to decommission.");
         }
 
         if (request is null)
@@ -161,6 +181,14 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
         return await _syncCycleRunner.ExecuteWithLifecycleLockAsync(
             async (lockHandle, token) =>
             {
+                // Re-verify inside the exclusive lifecycle lock to prevent TOCTOU races between concurrent activations.
+                if (_runtimeMode.IsEnrolled || await HasExistingLocalNodeDataAsync(token))
+                {
+                    return Result<ActivateLocalNodeResponse>.Failure(
+                        ErrorCode.CONFLICT,
+                        "This BranchLocal terminal is already enrolled or initialized with local branch data. Use POST /api/v1/local-node/reauthorize to renew credentials for the same branch, or POST /api/v1/local-node/reset (Admin) to decommission.");
+                }
+
                 // Step 1: Redeem the one-time enrollment token directly against Cloud.
                 var redemptionResult = await _cloudSyncHttpClient.RedeemBranchEnrollmentAsync(
                     trimmedToken,
@@ -178,6 +206,7 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
 
                 var redemption = redemptionResult.Value;
                 var now = _dateTimeProvider.UtcNow;
+                var issuedAt = redemption.IssuedAt ?? now;
 
                 // Step 2: Persist encrypted runtime credential immediately so a transient bootstrap glitch never wastes the single-use token.
                 var newState = new BranchNodeState(
@@ -189,7 +218,8 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
                     RuntimeCredential: redemption.RuntimeCredential,
                     CredentialExpiresAt: redemption.CredentialExpiry,
                     EnrolledAtUtc: now,
-                    LastBootstrapAtUtc: null);
+                    LastBootstrapAtUtc: null,
+                    CredentialIssuedAtUtc: issuedAt);
 
                 await _stateStore.SaveAsync(newState, token);
                 _runtimeMode.RefreshFromStore();
@@ -266,6 +296,230 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
     }
 
     /// <inheritdoc />
+    public async Task<Result<ReauthorizeLocalNodeResponse>> ReauthorizeAsync(
+        ReauthorizeLocalNodeRequest request,
+        string? traceparent = null,
+        CancellationToken ct = default)
+    {
+        // 1. Runtime guard: exclusively available on BranchLocal deployments (Cloud returns 404).
+        if (_runtimeMode.CurrentMode != ErpRuntimeMode.BranchLocal)
+        {
+            return Result<ReauthorizeLocalNodeResponse>.Failure(
+                ErrorCode.NOT_FOUND,
+                ErrorMessages.NotFound);
+        }
+
+        // 2. Defense-in-depth Admin & tenant authorization guards (identical to ResetAsync).
+        if (!_currentUser.IsAuthenticated
+            || !_tenantContext.IsTenantBound
+            || !_tenantContext.OrganizationId.HasValue
+            || _tenantContext.OrganizationId.Value == Guid.Empty)
+        {
+            return Result<ReauthorizeLocalNodeResponse>.Failure(
+                ErrorCode.UNAUTHORIZED,
+                ErrorMessages.Unauthorized);
+        }
+
+        if (!string.Equals(_currentUser.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<ReauthorizeLocalNodeResponse>.Failure(
+                ErrorCode.FORBIDDEN,
+                ErrorMessages.Forbidden);
+        }
+
+        var organizationId = _tenantContext.OrganizationId.Value;
+
+        if (_currentUser.OrganizationId.HasValue && _currentUser.OrganizationId.Value != organizationId)
+        {
+            return Result<ReauthorizeLocalNodeResponse>.Failure(
+                ErrorCode.FORBIDDEN,
+                ErrorMessages.Forbidden);
+        }
+
+        var enrolledOrganizationId = _runtimeMode.EnrolledOrganizationId;
+        if (enrolledOrganizationId.HasValue
+            && enrolledOrganizationId.Value != Guid.Empty
+            && enrolledOrganizationId.Value != organizationId)
+        {
+            return Result<ReauthorizeLocalNodeResponse>.Failure(
+                ErrorCode.FORBIDDEN,
+                ErrorMessages.Forbidden);
+        }
+
+        var enrolledBranchId = _runtimeMode.EnrolledBranchId;
+        if (!_runtimeMode.IsEnrolled || !enrolledBranchId.HasValue || enrolledBranchId.Value == Guid.Empty)
+        {
+            return Result<ReauthorizeLocalNodeResponse>.Failure(
+                ErrorCode.CONFLICT,
+                "This BranchLocal node is not enrolled yet. Activate it via POST /api/v1/local-node/activate first.");
+        }
+
+        if (!_currentUser.CanAccessBranch(enrolledBranchId.Value))
+        {
+            return Result<ReauthorizeLocalNodeResponse>.Failure(
+                ErrorCode.FORBIDDEN_BRANCH,
+                ErrorMessages.ForbiddenBranch);
+        }
+
+        if (request is null)
+        {
+            return Result<ReauthorizeLocalNodeResponse>.Failure(
+                ErrorCode.MALFORMED_REQUEST,
+                ErrorMessages.MalformedRequest);
+        }
+
+        // 3. Static Sync:EnrollmentToken overrides dynamic state; reject reauthorize with 409 CONFLICT.
+        if (!string.IsNullOrWhiteSpace(_options.EnrollmentToken))
+        {
+            return Result<ReauthorizeLocalNodeResponse>.Failure(
+                ErrorCode.CONFLICT,
+                "This BranchLocal terminal is configured with a static Sync:EnrollmentToken. Update Sync:EnrollmentToken in configuration instead of calling /reauthorize.");
+        }
+
+        var validationErrors = new List<ApiErrorDetailDto>();
+        var trimmedToken = request.Token?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmedToken))
+        {
+            validationErrors.Add(new ApiErrorDetailDto("token", "Enrollment token is required."));
+        }
+
+        var storedState = _stateStore.GetCurrentState();
+        var pinnedCloudUrl = !string.IsNullOrWhiteSpace(storedState?.CloudBaseUrl)
+            ? storedState.CloudBaseUrl.Trim().TrimEnd('/')
+            : NormalizeOptionalUrl(_options.CloudBaseUrl);
+
+        if (string.IsNullOrWhiteSpace(pinnedCloudUrl)
+            || !Uri.TryCreate(pinnedCloudUrl, UriKind.Absolute, out var pinnedUri)
+            || (pinnedUri.Scheme != Uri.UriSchemeHttp && pinnedUri.Scheme != Uri.UriSchemeHttps))
+        {
+            return Result<ReauthorizeLocalNodeResponse>.Failure(
+                ErrorCode.CONFLICT,
+                "Cannot re-authorize this terminal because its pinned CloudBaseUrl is missing or invalid.");
+        }
+
+        // SSRF / Hijack prevention: never allow /reauthorize to redirect an enrolled node to another origin/path.
+        if (!string.IsNullOrWhiteSpace(request.CloudBaseUrl))
+        {
+            var requestedUrl = request.CloudBaseUrl.Trim().TrimEnd('/');
+            if (!Uri.TryCreate(requestedUrl, UriKind.Absolute, out var requestedUri)
+                || (requestedUri.Scheme != Uri.UriSchemeHttp && requestedUri.Scheme != Uri.UriSchemeHttps)
+                || !AreEquivalentCloudUrls(pinnedUri, requestedUri))
+            {
+                validationErrors.Add(new ApiErrorDetailDto(
+                    "cloud_base_url",
+                    "Re-authorization cannot change cloud_base_url to a different origin or path. Use POST /api/v1/local-node/reset to decommission before enrolling against another Cloud hub."));
+            }
+        }
+
+        if (validationErrors.Count > 0)
+        {
+            return Result<ReauthorizeLocalNodeResponse>.Failure(
+                ErrorCode.VALIDATION_ERROR,
+                ErrorMessages.ValidationError,
+                validationErrors);
+        }
+
+        var existingOrgId = storedState?.OrganizationId ?? enrolledOrganizationId ?? organizationId;
+        var existingBranchId = enrolledBranchId.Value;
+
+        return await _syncCycleRunner.ExecuteWithLifecycleLockAsync(
+            async (lockHandle, token) =>
+            {
+                var redemptionResult = await _cloudSyncHttpClient.RedeemBranchEnrollmentAsync(
+                    trimmedToken,
+                    pinnedCloudUrl,
+                    traceparent,
+                    token);
+
+                if (!redemptionResult.IsSuccess || redemptionResult.Value is null)
+                {
+                    return MapUpstreamFailure<ReauthorizeLocalNodeResponse>(
+                        redemptionResult,
+                        pinnedCloudUrl,
+                        "branch re-authorization");
+                }
+
+                var redemption = redemptionResult.Value;
+
+                // CRITICAL: Verify exact same organization and branch BEFORE mutating stored state.
+                if (redemption.OrganizationId != existingOrgId || redemption.BranchId != existingBranchId)
+                {
+                    _logger.LogWarning(
+                        "Rejected BranchLocal re-authorization token mismatch: expected ({ExpectedOrgId}, {ExpectedBranchId}), got ({ActualOrgId}, {ActualBranchId}).",
+                        existingOrgId,
+                        existingBranchId,
+                        redemption.OrganizationId,
+                        redemption.BranchId);
+
+                    return Result<ReauthorizeLocalNodeResponse>.Failure(
+                        ErrorCode.CONFLICT,
+                        "The supplied activation code belongs to a different organization or branch. Re-authorization only accepts a token issued for this terminal's currently enrolled branch.");
+                }
+
+                var now = _dateTimeProvider.UtcNow;
+                var issuedAt = redemption.IssuedAt ?? now;
+                var currentStoredState = _stateStore.GetCurrentState();
+                string? branchCode = currentStoredState?.BranchCode;
+                string? branchName = currentStoredState?.BranchName;
+
+                if (currentStoredState is not null)
+                {
+                    await _stateStore.UpdateCredentialAsync(
+                        redemption.OrganizationId,
+                        redemption.BranchId,
+                        redemption.RuntimeCredential,
+                        issuedAt,
+                        redemption.CredentialExpiry,
+                        token);
+                }
+                else
+                {
+                    var localDetails = await QueryEnrolledBranchStatusAsync(existingOrgId, existingBranchId, token);
+                    branchCode = localDetails.BranchCode;
+                    branchName = localDetails.BranchName;
+
+                    await _stateStore.SaveAsync(
+                        new BranchNodeState(
+                            OrganizationId: redemption.OrganizationId,
+                            BranchId: redemption.BranchId,
+                            BranchCode: branchCode,
+                            BranchName: branchName,
+                            CloudBaseUrl: pinnedCloudUrl,
+                            RuntimeCredential: redemption.RuntimeCredential,
+                            CredentialExpiresAt: redemption.CredentialExpiry,
+                            EnrolledAtUtc: now,
+                            LastBootstrapAtUtc: null,
+                            CredentialIssuedAtUtc: issuedAt),
+                        token);
+                }
+
+                // Do NOT run bootstrap and do NOT purge SYNC_OUTBOX; simply refresh runtime mode,
+                // clear auth failure circuit-breaker state, and wake the sync worker immediately.
+                _runtimeMode.RefreshFromStore();
+                lockHandle.NotifyEnrollmentChanged();
+
+                _logger.LogInformation(
+                    "Re-authorized BranchLocal node for organization {OrganizationId}, branch {BranchId} ({BranchCode}) against {CloudBaseUrl}. New credential expires at {CredentialExpiresAt}.",
+                    redemption.OrganizationId,
+                    redemption.BranchId,
+                    branchCode,
+                    pinnedCloudUrl,
+                    redemption.CredentialExpiry);
+
+                return Result<ReauthorizeLocalNodeResponse>.Success(new ReauthorizeLocalNodeResponse(
+                    OrganizationId: redemption.OrganizationId,
+                    BranchId: redemption.BranchId,
+                    BranchCode: branchCode,
+                    BranchName: branchName,
+                    CloudBaseUrl: pinnedCloudUrl,
+                    IssuedAt: issuedAt,
+                    CredentialExpiresAt: redemption.CredentialExpiry,
+                    AuthCleared: true));
+            },
+            ct);
+    }
+
+    /// <inheritdoc />
     public async Task<Result<LocalNodeSyncNowResponse>> SyncNowAsync(CancellationToken ct = default)
     {
         if (_runtimeMode.CurrentMode != ErpRuntimeMode.BranchLocal)
@@ -293,10 +547,12 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
 
         var organizationId = _tenantContext.OrganizationId ?? _runtimeMode.EnrolledOrganizationId;
         var pendingCount = 0;
+        var parkedCount = 0;
         if (organizationId.HasValue && organizationId.Value != Guid.Empty)
         {
             var localDetails = await QueryEnrolledBranchStatusAsync(organizationId.Value, branchId, ct);
-            pendingCount = localDetails.PendingOutboxCount;
+            pendingCount = localDetails.ActivePendingOutboxCount;
+            parkedCount = localDetails.ParkedOutboxCount;
         }
 
         return Result<LocalNodeSyncNowResponse>.Success(new LocalNodeSyncNowResponse(
@@ -306,7 +562,11 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
             PullPagesApplied: outcome.PullPagesApplied,
             BootstrapApplied: outcome.BootstrapApplied,
             HadTransientFailure: outcome.HadTransientFailure,
-            PendingOutboxCount: pendingCount));
+            PendingOutboxCount: pendingCount,
+            AuthFailed: outcome.AuthFailed,
+            LastSyncErrorCode: outcome.LastSyncErrorCode,
+            LastSyncErrorMessage: outcome.LastSyncErrorMessage,
+            ParkedOutboxCount: parkedCount));
     }
 
     /// <inheritdoc />
@@ -372,24 +632,27 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
         return await _syncCycleRunner.ExecuteWithLifecycleLockAsync(
             async (lockHandle, token) =>
             {
-                // 3. Check pending offline SYNC_OUTBOX operations and automatically run sync-now to drain them first.
-                var pendingOutboxCount = await CountPendingOutboxAsync(organizationId, token);
+                // 3. Check pending & parked offline SYNC_OUTBOX operations and automatically run sync-now to drain them first.
+                var (activePendingCount, parkedCount) = await CountPendingAndParkedOutboxAsync(organizationId, token);
                 var totalSyncedOperations = 0;
+                var authFailed = false;
                 var conflictHalted = false;
                 var hadTransientFailure = false;
 
-                if (pendingOutboxCount > 0 && _runtimeMode.IsEnrolled)
+                if ((activePendingCount > 0 || parkedCount > 0) && _runtimeMode.IsEnrolled)
                 {
-                    for (var cycle = 0; cycle < MaxResetSyncDrainCycles && pendingOutboxCount > 0; cycle++)
+                    for (var cycle = 0; cycle < MaxResetSyncDrainCycles && (activePendingCount > 0 || parkedCount > 0); cycle++)
                     {
                         var outcome = await lockHandle.RunSyncCycleNowAsync(token);
                         totalSyncedOperations += outcome.SyncedOperationsCount;
+                        authFailed |= outcome.AuthFailed;
                         conflictHalted |= outcome.ConflictHalted;
                         hadTransientFailure |= outcome.HadTransientFailure;
 
-                        pendingOutboxCount = await CountPendingOutboxAsync(organizationId, token);
-                        if (pendingOutboxCount == 0
+                        (activePendingCount, parkedCount) = await CountPendingAndParkedOutboxAsync(organizationId, token);
+                        if ((activePendingCount == 0 && parkedCount == 0)
                             || !outcome.Executed
+                            || outcome.AuthFailed
                             || outcome.ConflictHalted
                             || outcome.HadTransientFailure
                             || outcome.SyncedOperationsCount == 0)
@@ -399,35 +662,74 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
                     }
                 }
 
-                // 4. Hard safety block: refuse reset if ANY unsynced offline operations remain after auto-sync.
-                if (pendingOutboxCount > 0)
+                // 4. Hard safety block: refuse reset if ANY unsynced (active or parked) offline operations remain.
+                var totalUnsyncedCount = activePendingCount + parkedCount;
+                if (totalUnsyncedCount > 0)
                 {
-                    var reasonSuffix = conflictHalted
-                        ? "Automatic sync halted due to a sync conflict that requires Admin resolution on Cloud."
-                        : hadTransientFailure
-                            ? "Cloud ERP could not be reached to drain pending operations."
-                            : "Automatic sync could not drain all pending offline operations.";
+                    var details = new List<ApiErrorDetailDto>
+                    {
+                        new(
+                            "pending_outbox_count",
+                            $"{totalUnsyncedCount} unsynced offline operation(s) remain in SYNC_OUTBOX.")
+                    };
+
+                    if (parkedCount > 0)
+                    {
+                        details.Add(new ApiErrorDetailDto(
+                            "parked_outbox_count",
+                            $"{parkedCount} parked offline operation(s) remain awaiting Cloud admin resolution."));
+                    }
+
+                    if (authFailed)
+                    {
+                        details.Add(new ApiErrorDetailDto(
+                            "auth_failed",
+                            "Terminal sync credential expired or was revoked. Re-authorize via POST /api/v1/local-node/reauthorize."));
+                    }
+
+                    string reasonSuffix;
+                    if (authFailed)
+                    {
+                        reasonSuffix = "Terminal sync credential expired or was revoked. Re-authorize this terminal via POST /api/v1/local-node/reauthorize before resetting.";
+                    }
+                    else if (parkedCount > 0 && activePendingCount == 0)
+                    {
+                        reasonSuffix = $"{parkedCount} parked offline operation(s) remain awaiting Cloud admin retry or discard.";
+                    }
+                    else if (parkedCount > 0)
+                    {
+                        reasonSuffix = $"{parkedCount} parked offline operation(s) remain awaiting Cloud admin resolution and {activePendingCount} active pending operation(s) could not be drained.";
+                    }
+                    else if (conflictHalted)
+                    {
+                        reasonSuffix = "Automatic sync halted due to a sync conflict that requires Admin resolution on Cloud.";
+                    }
+                    else if (hadTransientFailure)
+                    {
+                        reasonSuffix = "Cloud ERP could not be reached to drain pending operations.";
+                    }
+                    else
+                    {
+                        reasonSuffix = "Automatic sync could not drain all pending offline operations.";
+                    }
 
                     var message =
-                        $"Cannot reset local node while {pendingOutboxCount} pending offline operation(s) remain unsynced. {reasonSuffix}";
+                        $"Cannot reset local node while {totalUnsyncedCount} pending offline operation(s) remain unsynced. {reasonSuffix}";
 
                     _logger.LogWarning(
-                        "Blocked BranchLocal decommission reset for organization {OrganizationId}, branch {BranchId}: {PendingOutboxCount} pending outbox operations remain (ConflictHalted={ConflictHalted}, HadTransientFailure={HadTransientFailure}).",
+                        "Blocked BranchLocal decommission reset for organization {OrganizationId}, branch {BranchId}: {ActivePendingCount} active pending and {ParkedCount} parked outbox operations remain (AuthFailed={AuthFailed}, ConflictHalted={ConflictHalted}, HadTransientFailure={HadTransientFailure}).",
                         organizationId,
                         enrolledBranchId,
-                        pendingOutboxCount,
+                        activePendingCount,
+                        parkedCount,
+                        authFailed,
                         conflictHalted,
                         hadTransientFailure);
 
                     return Result<LocalNodeResetResponse>.Failure(
                         ErrorCode.CONFLICT,
                         message,
-                        new[]
-                        {
-                            new ApiErrorDetailDto(
-                                "pending_outbox_count",
-                                $"{pendingOutboxCount} unsynced offline operation(s) remain in SYNC_OUTBOX.")
-                        });
+                        details);
                 }
 
                 // 5. Purge local branch data atomically inside a tenant-bound transaction, then clear persisted node state.
@@ -475,17 +777,56 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
             ct);
     }
 
-    private async Task<int> CountPendingOutboxAsync(Guid organizationId, CancellationToken ct)
+    private async Task<bool> HasExistingLocalNodeDataAsync(CancellationToken ct)
+    {
+        _tenantContext.AllowSystemBypass();
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            if (await _dbContext.Organizations.IgnoreQueryFilters().AsNoTracking().AnyAsync(ct))
+            {
+                return true;
+            }
+
+            if (await _dbContext.Branches.IgnoreQueryFilters().AsNoTracking().AnyAsync(ct))
+            {
+                return true;
+            }
+
+            return await _dbContext.SyncOutboxes.IgnoreQueryFilters().AsNoTracking().AnyAsync(ct);
+        }
+        finally
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            _tenantContext.ClearSystemBypass();
+        }
+    }
+
+    private async Task<(int ActivePendingCount, int ParkedCount)> CountPendingAndParkedOutboxAsync(
+        Guid organizationId,
+        CancellationToken ct)
     {
         _tenantContext.SetTenant(organizationId);
         await _unitOfWork.BeginTransactionAsync(ct);
         try
         {
-            return await _dbContext.SyncOutboxes
+            var activePendingCount = await _dbContext.SyncOutboxes
                 .AsNoTracking()
                 .CountAsync(
-                    entry => entry.OrganizationId == organizationId && entry.SyncedAt == null,
+                    entry => entry.OrganizationId == organizationId
+                          && entry.SyncedAt == null
+                          && entry.ParkedAt == null,
                     ct);
+
+            var parkedCount = await _dbContext.SyncOutboxes
+                .AsNoTracking()
+                .CountAsync(
+                    entry => entry.OrganizationId == organizationId
+                          && entry.SyncedAt == null
+                          && entry.ParkedAt != null,
+                    ct);
+
+            return (activePendingCount, parkedCount);
         }
         finally
         {
@@ -616,7 +957,7 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
         return false;
     }
 
-    private async Task<(Guid? OrganizationId, string? BranchCode, string? BranchName, int PendingOutboxCount)> QueryEnrolledBranchStatusAsync(
+    private async Task<(Guid? OrganizationId, string? BranchCode, string? BranchName, int ActivePendingOutboxCount, int ParkedOutboxCount)> QueryEnrolledBranchStatusAsync(
         Guid? knownOrganizationId,
         Guid branchId,
         CancellationToken ct)
@@ -655,7 +996,7 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
 
         if (!resolvedOrganizationId.HasValue || resolvedOrganizationId.Value == Guid.Empty)
         {
-            return (null, branchCode, branchName, 0);
+            return (null, branchCode, branchName, 0, 0);
         }
 
         var organizationId = resolvedOrganizationId.Value;
@@ -678,20 +1019,40 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
                 }
             }
 
-            var pendingCount = await _dbContext.SyncOutboxes
+            var activePendingCount = await _dbContext.SyncOutboxes
                 .AsNoTracking()
                 .CountAsync(
                     entry => entry.OrganizationId == organizationId
                           && entry.BranchId == branchId
-                          && entry.SyncedAt == null,
+                          && entry.SyncedAt == null
+                          && entry.ParkedAt == null,
                     ct);
 
-            return (organizationId, branchCode, branchName, pendingCount);
+            var parkedCount = await _dbContext.SyncOutboxes
+                .AsNoTracking()
+                .CountAsync(
+                    entry => entry.OrganizationId == organizationId
+                          && entry.BranchId == branchId
+                          && entry.SyncedAt == null
+                          && entry.ParkedAt != null,
+                    ct);
+
+            return (organizationId, branchCode, branchName, activePendingCount, parkedCount);
         }
         finally
         {
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
         }
+    }
+
+    private static bool AreEquivalentCloudUrls(Uri expected, Uri supplied)
+    {
+        var expectedPath = expected.AbsolutePath.TrimEnd('/');
+        var suppliedPath = supplied.AbsolutePath.TrimEnd('/');
+        return string.Equals(expected.Scheme, supplied.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(expected.Host, supplied.Host, StringComparison.OrdinalIgnoreCase)
+            && expected.Port == supplied.Port
+            && string.Equals(expectedPath, suppliedPath, StringComparison.Ordinal);
     }
 
     private static Result<T> MapUpstreamFailure<T>(

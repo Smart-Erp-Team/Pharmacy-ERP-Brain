@@ -12,6 +12,7 @@ import { formatSalesOrderQueryError } from '../../schemas/salesOrderErrorMapper'
 export interface OrderDetailStateViewProps {
   mode: 'denied' | 'denied-branch' | 'missing-id' | 'loading' | 'error';
   ordersPath: string;
+  backLabel?: string;
   error?: unknown;
   onRetry?: () => void;
 }
@@ -19,19 +20,25 @@ export interface OrderDetailStateViewProps {
 export function OrderDetailStateView({
   mode,
   ordersPath,
+  backLabel = 'Back to Sales & Returns',
   error,
   onRetry,
 }: OrderDetailStateViewProps) {
   const backLink = (
     <Link to={ordersPath} className={buttonVariants({ variant: 'secondary' })}>
       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-      Back to Sales Orders
+      {backLabel}
     </Link>
   );
 
   if (mode === 'loading') {
     return (
-      <div className="flex flex-col gap-4" aria-label="Loading sales order">
+      <div
+        role="status"
+        aria-busy="true"
+        className="flex flex-col gap-4"
+        aria-label="Loading sales order"
+      >
         <Skeleton className="h-12 w-64" />
         <Skeleton className="h-40 w-full" />
         <Skeleton className="h-56 w-full" />
@@ -52,11 +59,7 @@ export function OrderDetailStateView({
   if (mode === 'denied' || mode === 'denied-branch') {
     return (
       <div className="flex flex-col gap-6">
-        <PageHeading
-          eyebrow="Sales Orders"
-          title="Order Details"
-          actions={backLink}
-        />
+        <PageHeading title="Order Details" actions={backLink} />
         <Alert
           variant="danger"
           title={
@@ -67,7 +70,7 @@ export function OrderDetailStateView({
         >
           {mode === 'denied-branch'
             ? 'You do not have permission to view sales orders for this branch.'
-            : 'Your account does not have the required sales:read permission.'}
+            : 'You do not have permission to view this sales order.'}
         </Alert>
       </div>
     );
@@ -76,11 +79,7 @@ export function OrderDetailStateView({
   const errorView = formatSalesOrderQueryError(error);
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading
-        eyebrow="Sales Orders"
-        title="Order Details"
-        actions={backLink}
-      />
+      <PageHeading title="Order Details" actions={backLink} />
       <Alert
         variant="danger"
         title={errorView.title}

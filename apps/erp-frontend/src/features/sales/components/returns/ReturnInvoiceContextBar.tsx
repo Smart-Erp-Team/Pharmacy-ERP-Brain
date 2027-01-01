@@ -20,7 +20,7 @@ export function ReturnInvoiceContextBar({
 }: ReturnInvoiceContextBarProps) {
   const fromDate = useReturnWindowStart(invoice.branch_id);
   return (
-    <div className="border-border bg-primary-soft/60 flex flex-wrap items-center justify-between gap-3 rounded-md border px-3.5 py-2.5">
+    <div className="border-border bg-primary-soft/50 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
       <div className="flex flex-col gap-0.5">
         <div className="flex flex-wrap items-center gap-2">
           <ReturnWindowHint issuedAt={invoice.issued_at} fromDate={fromDate} />

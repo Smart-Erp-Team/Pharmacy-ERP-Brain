@@ -1,4 +1,3 @@
-import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { SalesOrderSummary } from '../../../../types/api';
@@ -17,8 +16,6 @@ export function OrdersTableRow({
   branchLabel,
   detailPath,
 }: OrdersTableRowProps) {
-  const actionLabel = order.order_status === 'DRAFT' ? 'Open draft' : 'View';
-
   return (
     <TableRow>
       <TableCell className="font-semibold">
@@ -41,16 +38,6 @@ export function OrdersTableRow({
       </TableCell>
       <TableCell numeric className="font-sans font-semibold tabular-nums">
         {formatCurrencyAmount(order.estimated_grand_total, order.currency_code)}
-      </TableCell>
-      <TableCell numeric>
-        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-          <Link
-            to={detailPath}
-            className={buttonVariants({ variant: 'ghost', size: 'xs' })}
-          >
-            {actionLabel}
-          </Link>
-        </div>
       </TableCell>
     </TableRow>
   );

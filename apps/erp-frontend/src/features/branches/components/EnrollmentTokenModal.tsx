@@ -12,7 +12,9 @@ export interface EnrollmentTokenModalProps {
   branch: Branch | null;
   tokenData: EnrollmentToken | null;
   isLoading: boolean;
+  errorTitle?: string;
   errorMessage: string | null;
+  isErrorRetryable?: boolean;
   supportRef?: string;
   onRetry: () => void;
   onClose: () => void;
@@ -27,7 +29,9 @@ export function EnrollmentTokenModal({
   branch,
   tokenData,
   isLoading,
+  errorTitle,
   errorMessage,
+  isErrorRetryable = true,
   supportRef,
   onRetry,
   onClose,
@@ -64,18 +68,41 @@ export function EnrollmentTokenModal({
         branch ? `${branch.branch_code} · ${branch.name}` : 'Branch device'
       }
       title="Device activation code"
-      icon={<KeyRound className="h-4 w-4" />}
+      icon={<KeyRound className="h-4 w-4" aria-hidden="true" />}
       footer={
-        <>
-          {errorMessage || isExpired ? (
-            <Button variant="secondary" onClick={onRetry} isLoading={isLoading}>
-              {isExpired ? 'Generate new code' : 'Retry'}
+        isExpired ? (
+          <>
+            <Button
+              variant="secondary"
+              onClick={handleClose}
+              disabled={isLoading}
+            >
+              Done
             </Button>
-          ) : null}
-          <Button variant="primary" onClick={handleClose} disabled={isLoading}>
-            Done
-          </Button>
-        </>
+            <Button variant="primary" onClick={onRetry} isLoading={isLoading}>
+              Generate new code
+            </Button>
+          </>
+        ) : (
+          <>
+            {errorMessage && isErrorRetryable ? (
+              <Button
+                variant="secondary"
+                onClick={onRetry}
+                isLoading={isLoading}
+              >
+                Retry
+              </Button>
+            ) : null}
+            <Button
+              variant="primary"
+              onClick={handleClose}
+              disabled={isLoading}
+            >
+              Done
+            </Button>
+          </>
+        )
       }
     >
       <div className="flex flex-col gap-4">
@@ -88,7 +115,7 @@ export function EnrollmentTokenModal({
           <Alert
             supportRef={supportRef}
             variant="danger"
-            title="Could not generate activation code"
+            title={errorTitle ?? 'Could not generate activation code'}
           >
             {errorMessage}
           </Alert>
@@ -98,7 +125,6 @@ export function EnrollmentTokenModal({
             tokenData={tokenData}
             isExpired={isExpired}
             remainingMs={remainingMs}
-            onRetry={onRetry}
           />
         ) : (
           <Alert variant="warning" title="No activation code available">

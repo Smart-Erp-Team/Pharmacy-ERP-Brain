@@ -53,7 +53,6 @@ export function SalesOrdersPage({
     return (
       <div className="flex flex-col gap-6">
         <PageHeading
-          eyebrow="Sales"
           title="POS"
           description="Ring up customer sales and manage held orders."
         />
@@ -67,7 +66,6 @@ export function SalesOrdersPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Sales"
         title={canWrite ? 'POS' : 'Sales Orders'}
         description={
           canWrite

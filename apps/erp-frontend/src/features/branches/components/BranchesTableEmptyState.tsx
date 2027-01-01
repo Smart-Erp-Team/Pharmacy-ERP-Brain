@@ -18,7 +18,7 @@ export function BranchesTableEmptyState({
   if (hasActiveFilters) {
     return (
       <EmptyState
-        icon={<Building2 className="h-5 w-5" />}
+        icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
         title="No branches match your filters"
         description="Try clearing your search term or including inactive branches."
         action={
@@ -32,7 +32,7 @@ export function BranchesTableEmptyState({
 
   return (
     <EmptyState
-      icon={<Building2 className="h-5 w-5" />}
+      icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
       title="No branches yet"
       description={
         canCreateBranch
@@ -41,7 +41,7 @@ export function BranchesTableEmptyState({
       }
       action={
         canCreateBranch ? (
-          <Button variant="primary" onClick={onAddBranch}>
+          <Button variant="secondary" onClick={onAddBranch}>
             Add branch
           </Button>
         ) : undefined

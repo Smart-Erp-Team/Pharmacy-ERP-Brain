@@ -56,6 +56,6 @@ describe('enumLabels', () => {
     expect(getPaymentStatusBadgeVariant('PARTIALLY_REFUNDED')).toBe('warning');
     expect(getRefundStatusBadgeVariant('PARTIALLY_REFUNDED')).toBe('warning');
     expect(getPaymentStatusBadgeVariant('PAID')).toBe('success');
-    expect(getRefundStatusBadgeVariant('NOT_REFUNDED')).toBe('neutral');
+    expect(getRefundStatusBadgeVariant('NOT_REFUNDED')).toBe('warning');
   });
 });

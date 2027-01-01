@@ -3,23 +3,13 @@ import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
-import { EmptyState } from '../../../components/ui/EmptyState';
-import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Pagination } from '../../../components/ui/Pagination';
-import {
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../../../components/ui/Table';
-import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { TableCardFooter } from '../../../components/ui/TableCardFooter';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
 import { useBatchAuditState } from '../hooks/useBatchAuditState';
 import { BatchAuditFilterBar } from './BatchAuditFilterBar';
-import { BatchAuditTableRow } from './BatchAuditTableRow';
-import { InventoryTabLoadingState } from './InventoryTabLoadingState';
+import { BatchAuditTableSection } from './BatchAuditTableSection';
 
 export function BatchAuditTab() {
   const state = useBatchAuditState();
@@ -30,10 +20,7 @@ export function BatchAuditTab() {
     [state]
   );
 
-  useBarcodeScanner({
-    enabled: state.canRead,
-    onScan: handleScan,
-  });
+  useBarcodeScanner({ enabled: state.canRead, onScan: handleScan });
 
   if (!state.canRead) {
     return (
@@ -59,83 +46,48 @@ export function BatchAuditTab() {
           </Badge>
         }
       />
-      <div className="flex flex-col gap-4 p-4">
-        <BatchAuditFilterBar
-          search={state.search}
-          onSearchChange={state.setSearch}
-          status={state.status}
-          onStatusChange={state.handleStatusChange}
-          expiringBefore={state.expiringBefore}
-          onExpiringBeforeChange={state.setExpiringBefore}
-          hasFilters={state.hasFilters}
-          onClearFilters={state.clearFilters}
-        />
+      <BatchAuditFilterBar
+        search={state.search}
+        onSearchChange={state.setSearch}
+        status={state.status}
+        onStatusChange={state.handleStatusChange}
+        expiringBefore={state.expiringBefore}
+        onExpiringBeforeChange={state.setExpiringBefore}
+        hasFilters={state.hasFilters}
+        onClearFilters={state.clearFilters}
+      />
 
-        {state.isLoading ? (
-          <InventoryTabLoadingState
-            showSkeleton={state.showInitialSkeleton}
-            label="Loading batch audit records"
-          />
-        ) : state.isError ? (
-          <ErrorAlert
-            title="Could not load batches"
-            error={
-              state.errorMessage
-                ? { message: state.errorMessage, supportRef: state.supportRef }
-                : null
-            }
-            onRetry={state.retry}
-          />
-        ) : (
-          <UpdatingSurface
-            isUpdating={state.isUpdating}
-            className="flex min-h-[260px] flex-col gap-4"
+      {state.hasLookupError && state.lookupErrorFeedback ? (
+        <div className="border-border border-b px-4 py-3">
+          <Alert
+            variant="warning"
+            title={state.lookupErrorFeedback.title}
+            supportRef={state.lookupSupportRef}
           >
-            {state.items.length === 0 ? (
-              <EmptyState
-                title="No matching batches"
-                description={
-                  state.hasFilters
-                    ? 'Try adjusting or clearing the quality status, expiry date, or search filter.'
-                    : 'No inventory batches are registered for this organization yet.'
-                }
-                action={
-                  state.hasFilters ? (
-                    <Button variant="secondary" onClick={state.clearFilters}>
-                      Clear filters
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Batch number</TableHead>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Manufactured</TableHead>
-                    <TableHead>Expires</TableHead>
-                    <TableHead>Quality status</TableHead>
-                    <TableHead>Last updated</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {state.items.map((batch) => (
-                    <BatchAuditTableRow
-                      key={batch.batch_id}
-                      batch={batch}
-                      product={state.productById.get(batch.product_id)}
-                    />
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-            {state.showPagination ? (
-              <Pagination {...state.paginationProps} />
-            ) : null}
-          </UpdatingSurface>
-        )}
-      </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{state.lookupErrorFeedback.message}</span>
+              {state.lookupErrorFeedback.isRetryable ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  isLoading={state.isRetryingLookups}
+                  onClick={state.retryLookups}
+                >
+                  Retry
+                </Button>
+              ) : null}
+            </div>
+          </Alert>
+        </div>
+      ) : null}
+
+      <BatchAuditTableSection state={state} />
+
+      {!state.isLoading && !state.isError && state.showPagination ? (
+        <TableCardFooter>
+          <Pagination {...state.paginationProps} />
+        </TableCardFooter>
+      ) : null}
     </Card>
   );
 }

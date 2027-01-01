@@ -41,7 +41,6 @@ export function BranchEnrollmentPage({
   if (isBranchLocalRuntime && isAuthenticated) {
     return <Navigate to={homePath ?? loginPath ?? '/'} replace />;
   }
-
   if (
     isBranchLocalRuntime &&
     !isAuthenticated &&
@@ -51,9 +50,7 @@ export function BranchEnrollmentPage({
   }
 
   const handleSwitchToCloud = async () => {
-    if (isSwitchingToCloud) {
-      return;
-    }
+    if (isSwitchingToCloud) return;
     setIsSwitchingToCloud(true);
     try {
       await switchNode('cloud');
@@ -75,7 +72,7 @@ export function BranchEnrollmentPage({
       : null;
 
   return (
-    <div className="bg-background flex min-h-screen items-center justify-center p-6">
+    <main className="bg-background flex min-h-screen items-center justify-center px-4 py-8 sm:p-6">
       <div className="w-full max-w-md">
         <div className="mb-5 flex justify-center sm:justify-start">
           <ForgeErpLogo size={40} />
@@ -87,7 +84,7 @@ export function BranchEnrollmentPage({
         />
         <ActivateSetupSteps currentStep={enrolledResult ? 3 : 2} />
         <Card className="mt-4">
-          <div className="flex flex-col gap-4 p-5">
+          <div className="flex flex-col gap-4 p-6">
             {isBranchLocalRuntime ? (
               <div className="flex flex-col gap-3">
                 <Alert variant="warning" title="Wrong mode">
@@ -128,23 +125,25 @@ export function BranchEnrollmentPage({
                   onEnrolled={setEnrolledResult}
                 />
                 {navLink ? (
-                  <Link
-                    to={navLink.to}
-                    className="text-body-sm text-text-secondary hover:text-primary inline-flex items-center gap-1.5 font-medium transition-colors"
-                  >
-                    <ArrowLeft
-                      className="h-3.5 w-3.5"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                    {navLink.label}
-                  </Link>
+                  <div className="border-border border-t pt-3">
+                    <Link
+                      to={navLink.to}
+                      className="text-body-sm text-text-secondary hover:text-primary focus-visible:ring-primary/30 inline-flex items-center gap-1.5 rounded-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+                    >
+                      <ArrowLeft
+                        className="h-3.5 w-3.5"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      {navLink.label}
+                    </Link>
+                  </div>
                 ) : null}
               </>
             )}
           </div>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }

@@ -63,12 +63,22 @@ const DEFINITIVE_NON_RETRYABLE_STATUSES: ReadonlySet<number> = new Set([
   400, 403, 404, 409, 422,
 ]);
 
-function isDefinitiveNonRetryableError(error: unknown): boolean {
-  return (
-    error instanceof ApiClientError &&
-    error.status !== undefined &&
-    DEFINITIVE_NON_RETRYABLE_STATUSES.has(error.status)
-  );
+function isDefinitiveNonRetryableError(
+  error: unknown,
+  isReplay: boolean
+): boolean {
+  if (!(error instanceof ApiClientError) || error.status === undefined) {
+    return false;
+  }
+  if (
+    isReplay &&
+    (error.status === 403 ||
+      error.status === 404 ||
+      error.code === 'IDEMPOTENCY_MISMATCH')
+  ) {
+    return false;
+  }
+  return DEFINITIVE_NON_RETRYABLE_STATUSES.has(error.status);
 }
 
 interface PendingAttemptDescriptor {
@@ -89,16 +99,21 @@ async function executeWithDurableIdempotency<TResult>(
 
   let idempotencyKey: string;
   let managed = false;
+  let isReplay = false;
 
   if (trimmedExplicitKey) {
     idempotencyKey = trimmedExplicitKey;
   } else if (normalizedBranchId) {
-    const attempt = posSessionStorage.getOrCreatePendingAttempt({
+    const scope = {
       branchId: normalizedBranchId,
       operation: descriptor.operation,
       entityId: normalizedEntityId,
       signature: descriptor.signature,
-    });
+    };
+    const existingAttempt = posSessionStorage.getPendingAttempt(scope);
+    isReplay = Boolean(existingAttempt);
+    const attempt =
+      existingAttempt ?? posSessionStorage.getOrCreatePendingAttempt(scope);
     idempotencyKey = attempt.idempotencyKey;
     managed = true;
   } else {
@@ -116,7 +131,7 @@ async function executeWithDurableIdempotency<TResult>(
     }
     return result;
   } catch (error: unknown) {
-    if (managed && isDefinitiveNonRetryableError(error)) {
+    if (managed && isDefinitiveNonRetryableError(error, isReplay)) {
       posSessionStorage.clearPendingAttempt({
         branchId: normalizedBranchId,
         operation: descriptor.operation,

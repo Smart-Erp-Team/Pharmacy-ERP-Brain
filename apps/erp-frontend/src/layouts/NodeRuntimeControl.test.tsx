@@ -116,7 +116,7 @@ describe('NodeRuntimeControl', () => {
 
     await user.selectOptions(
       screen.getByLabelText('Retry reason'),
-      'Stock or batch issue resolved in Cloud'
+      'Stock or batch issue resolved in Central Office'
     );
     const retryButtons = screen.getAllByRole('button', {
       name: 'Retry Operation',

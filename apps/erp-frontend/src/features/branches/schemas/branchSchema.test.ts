@@ -224,7 +224,7 @@ describe('branchErrorMapper', () => {
     expect(banner).toBe('Branch code "MED-DT" already exists.');
   });
 
-  it('returns the error banner with trace_id for 400 MALFORMED_REQUEST and fallback for unknown errors', () => {
+  it('returns user-friendly banner for 400 MALFORMED_REQUEST without leaking protocol jargon and fallback for unknown errors', () => {
     const setError = vi.fn<UseFormSetError<BranchFormValues>>();
     const malformed = new ApiClientError(
       {
@@ -242,7 +242,7 @@ describe('branchErrorMapper', () => {
     );
 
     expect(applyBranchFormApiError(malformed, setError)).toBe(
-      'The idempotency key is required.'
+      'The request could not be processed. Please review your entries and try again.'
     );
     expect(setError).not.toHaveBeenCalled();
 
@@ -264,9 +264,9 @@ describe('branchErrorMapper', () => {
       401
     );
     expect(mapBranchEnrollmentApiError(unauthorized)).toEqual({
-      title: 'Invalid or expired enrollment token',
+      title: 'Invalid or expired activation code',
       message:
-        'This enrollment token is invalid, expired, or has already been used. Ask an administrator in the head office workspace to issue a fresh token.',
+        'This activation code is invalid, expired, or has already been used. Ask an administrator in Central Office to issue a fresh code.',
     });
 
     const validation = new ApiClientError(
@@ -299,7 +299,8 @@ describe('branchErrorMapper', () => {
     );
     expect(mapBranchEnrollmentApiError(malformed)).toEqual({
       title: 'Malformed enrollment request',
-      message: 'Request body must be valid JSON.',
+      message:
+        'The request could not be processed. Please review your entries and try again.',
     });
   });
 });
@@ -337,4 +338,66 @@ it('maps root address field to address.line1 and surfaces unmapped issues', () =
     type: 'server',
     message: 'Address is required.',
   });
+});
+
+it('highlights branch_code on duplicate code 409 CONFLICT, translates IDEMPOTENCY_MISMATCH, and handles enrollment runtime 404 & unmapped 422 (CSA-12)', () => {
+  const setBranchError = vi.fn<UseFormSetError<BranchFormValues>>();
+  const dupCode = new ApiClientError(
+    {
+      code: 'CONFLICT',
+      message: 'A branch with this code already exists in this organization.',
+      details: [],
+    },
+    409
+  );
+  expect(applyBranchFormApiError(dupCode, setBranchError)).toBe(
+    'A branch with this code already exists in this organization.'
+  );
+  expect(setBranchError).toHaveBeenCalledWith('branch_code', {
+    type: 'server',
+    message: 'A branch with this code already exists in this organization.',
+  });
+
+  const setIdemError = vi.fn<UseFormSetError<BranchFormValues>>();
+  const idem = new ApiClientError(
+    {
+      code: 'IDEMPOTENCY_MISMATCH',
+      message:
+        'The operation was previously submitted with a different payload. Idempotency key mismatch.',
+      details: [],
+    },
+    409
+  );
+  expect(applyBranchFormApiError(idem, setIdemError)).toBe(
+    'This request conflicted with a previous submission. Review your changes and try again.'
+  );
+  expect(setIdemError).not.toHaveBeenCalled();
+
+  const runtime404 = new ApiClientError(
+    {
+      code: 'NOT_FOUND',
+      message:
+        'Cloud-only endpoints are not available on the BranchLocal runtime.',
+      details: [],
+    },
+    404
+  );
+  expect(mapBranchEnrollmentApiError(runtime404)).toEqual({
+    title: 'Central Office required',
+    message:
+      'This action is only available in Central Office (Cloud). Switch to Central Office and try again.',
+  });
+
+  const setEnrError = vi.fn<UseFormSetError<BranchEnrollmentFormValues>>();
+  const unmapped422 = new ApiClientError(
+    {
+      code: 'VALIDATION_ERROR',
+      message: 'Validation failed.',
+      details: [{ field: '', issue: 'Root enrollment payload error.' }],
+    },
+    422
+  );
+  expect(
+    applyBranchEnrollmentApiError(unmapped422, setEnrError).message
+  ).toContain('Root enrollment payload error.');
 });

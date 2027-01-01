@@ -1,9 +1,5 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import {
-  type ErrorFeedback,
-  errorFeedback,
-  formatApiErrorMessage,
-} from '../../../lib/api/errorFormatting';
+import { type ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { toast } from '../../../lib/toast';
@@ -13,6 +9,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { useAuth } from '../../../hooks/useAuth';
 import type { User } from '../../../types/api';
 import { useRevokeUserSessionsMutation } from '../hooks/useUsers';
+import { formatUserActionError } from '../schemas/userErrorMapper';
 
 export interface RevokeSessionsModalProps {
   user: User | null;
@@ -52,11 +49,13 @@ export function RevokeSessionsModal({
       toast.success(`Active sessions revoked for ${user.username}`);
       onClose();
     } catch (error) {
-      const message = formatApiErrorMessage(
-        error,
-        'Unable to revoke active sessions. Please try again.'
+      setSubmitError(
+        formatUserActionError(
+          error,
+          'Unable to revoke active sessions. Please try again.',
+          'Could not revoke sessions'
+        )
       );
-      setSubmitError(errorFeedback(error, message));
     }
   };
 
@@ -68,7 +67,7 @@ export function RevokeSessionsModal({
       onClose={handleClose}
       eyebrow="Security action"
       title={`Sign out ${user.username} on all devices`}
-      icon={<ShieldAlert className="h-4 w-4" />}
+      icon={<ShieldAlert className="h-4 w-4" aria-hidden="true" />}
       footer={
         <>
           <Button
@@ -92,7 +91,19 @@ export function RevokeSessionsModal({
       }
     >
       <div className="flex flex-col gap-4">
-        <ErrorAlert title="Could not revoke sessions" error={submitError} />
+        <ErrorAlert
+          title={submitError?.title ?? 'Could not revoke sessions'}
+          error={submitError}
+        />
+
+        <div className="border-border bg-background/60 flex items-center justify-between gap-3 rounded-md border px-3.5 py-2.5">
+          <span className="text-caption text-text-muted font-medium">
+            Target account
+          </span>
+          <span className="text-body-sm text-text font-semibold">
+            {user.username}
+          </span>
+        </div>
 
         <Alert variant="warning" title="Sign out all devices">
           Immediately signs this person out on all devices.

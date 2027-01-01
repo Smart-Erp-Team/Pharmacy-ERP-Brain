@@ -245,6 +245,7 @@ describe('AppShell', () => {
 
     renderShell();
 
+    expect(screen.getByRole('link', { name: 'AI Insights' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Team & Branches' })).toBeDefined();
     expect(
       screen.getByRole('link', { name: 'Audit & Settings' })
@@ -282,6 +283,7 @@ describe('AppShell', () => {
     expect(
       screen.queryByRole('link', { name: 'Branch Enrollment' })
     ).toBeNull();
+    expect(screen.getByRole('link', { name: 'AI Insights' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Medicines' })).toBeDefined();
   });
 
@@ -303,6 +305,7 @@ describe('AppShell', () => {
     expect(
       screen.queryByRole('link', { name: 'Branch Enrollment' })
     ).toBeNull();
+    expect(screen.queryByRole('link', { name: 'AI Insights' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Branches' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Employees' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'User Accounts' })).toBeNull();
@@ -594,7 +597,7 @@ describe('AppShell', () => {
     const cases: readonly { path: string; expectedLabel: string }[] = [
       {
         path: buildSalesOrderDetailPath('order-123'),
-        expectedLabel: 'POS',
+        expectedLabel: 'Sales & Returns',
       },
       {
         path: buildSalesInvoiceDetailPath('invoice-456'),
@@ -833,12 +836,7 @@ describe('AppShell', () => {
       isInitializing: false,
     });
 
-    const paths = [
-      PATHS.HOME,
-      PATHS.SALES_ORDERS,
-      PATHS.SALES_INVOICES,
-      PATHS.SALES_RETURNS,
-    ];
+    const paths = [PATHS.HOME, PATHS.SALES_INVOICES, PATHS.SALES_RETURNS];
 
     for (const path of paths) {
       renderShell({ initialPath: path });
@@ -983,7 +981,7 @@ it('hides settings from an Admin assigned to a different branch', async () => {
 it.each([
   [403, 'FORBIDDEN_BRANCH', 'Branch access denied'],
   [403, 'FORBIDDEN', 'Admin access required'],
-  [404, 'NOT_FOUND', 'Unavailable on Cloud'],
+  [404, 'NOT_FOUND', 'Unavailable on Central Office'],
 ] as const)('preserves session on %s %s', async (status, code, title) => {
   const { user, confirm } = await openSettings();
   server.use(

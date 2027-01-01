@@ -17,20 +17,7 @@ export interface TrialQuickStartCardProps {
   readonly onDismiss: () => void;
 }
 
-interface QuickStartStep {
-  readonly id: string;
-  readonly title: string;
-  readonly description: string;
-  readonly done: boolean;
-  readonly to?: string;
-  readonly actionLabel?: string;
-  readonly hint?: string;
-}
-
-/**
- * First-run 4-step pharmacy setup checklist for Admins when catalog or sales
- * are still empty. Dismiss state is persisted per `organization_id`.
- */
+/** First-run 4-step pharmacy setup checklist for Admins when catalog or sales are empty. */
 export function TrialQuickStartCard({
   overview,
   runtime,
@@ -40,9 +27,9 @@ export function TrialQuickStartCard({
   employeesPath,
   onDismiss,
 }: TrialQuickStartCardProps) {
-  const isBranchLocal = runtime === 'BranchLocal';
-
-  const steps: readonly QuickStartStep[] = [
+  const isLocal = runtime === 'BranchLocal';
+  const branchHint = isLocal ? undefined : 'Open on a Branch Terminal';
+  const steps = [
     {
       id: 'medicines',
       title: 'Add your first medicines',
@@ -50,24 +37,25 @@ export function TrialQuickStartCard({
       done: overview.active_products_count > 0,
       to: `${productsPath}?action=create`,
       actionLabel: 'Add Medicine',
+      hint: undefined,
     },
     {
       id: 'stock',
       title: 'Enter opening stock',
       description: 'Record current shelf counts and expiry dates.',
       done: false,
-      to: isBranchLocal ? `${inventoryPath}?tab=adjustments` : undefined,
-      actionLabel: isBranchLocal ? 'Add Stock' : undefined,
-      hint: isBranchLocal ? undefined : 'Open on a Branch Terminal',
+      to: isLocal ? `${inventoryPath}?tab=adjustments` : undefined,
+      actionLabel: isLocal ? 'Add Stock' : undefined,
+      hint: branchHint,
     },
     {
       id: 'sale',
       title: 'Complete a test sale',
       description: 'Ring up an order in the fast POS and print a receipt.',
       done: overview.month_sales_count > 0,
-      to: isBranchLocal ? salesOrdersPath : undefined,
-      actionLabel: isBranchLocal ? 'Open POS' : undefined,
-      hint: isBranchLocal ? undefined : 'Open on a Branch Terminal',
+      to: isLocal ? salesOrdersPath : undefined,
+      actionLabel: isLocal ? 'Open POS' : undefined,
+      hint: branchHint,
     },
     {
       id: 'staff',
@@ -76,16 +64,16 @@ export function TrialQuickStartCard({
       done: false,
       to: employeesPath,
       actionLabel: 'Manage Staff',
+      hint: undefined,
     },
-  ];
-
+  ] as const;
   const completedCount = steps.filter((step) => step.done).length;
 
   return (
-    <Card className="border-primary/25 bg-primary-soft/35 p-5">
+    <Card className="border-l-primary border-l-[3px] p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <span className="bg-primary-soft text-primary ring-primary/20 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset">
+          <span className="bg-primary-soft text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-md">
             <Sparkles
               className="h-4 w-4"
               strokeWidth={1.75}
@@ -94,7 +82,7 @@ export function TrialQuickStartCard({
           </span>
           <div>
             <h2 className="text-card-title text-text">Quick start checklist</h2>
-            <p className="text-body-sm text-text-secondary mt-0.5">
+            <p className="text-body-sm text-text-secondary mt-0.5 tabular-nums">
               Complete these 4 steps to get your pharmacy running smoothly (
               {completedCount} of {steps.length} done).
             </p>
@@ -115,7 +103,7 @@ export function TrialQuickStartCard({
         {steps.map((step) => (
           <li
             key={step.id}
-            className="border-border bg-surface flex items-start justify-between gap-3 rounded-md border p-3.5"
+            className="border-border bg-background/50 hover:border-border-strong flex items-start justify-between gap-3 rounded-md border p-3.5 transition-colors duration-150"
           >
             <div className="flex items-start gap-2.5">
               {step.done ? (
@@ -131,7 +119,7 @@ export function TrialQuickStartCard({
               )}
               <div className="flex flex-col gap-0.5">
                 <span
-                  className={`text-body font-semibold ${step.done ? 'text-text-secondary line-through' : 'text-text'}`}
+                  className={`text-body-sm font-semibold ${step.done ? 'text-text-secondary line-through' : 'text-text'}`}
                 >
                   {step.title}
                 </span>
@@ -148,7 +136,7 @@ export function TrialQuickStartCard({
             {step.to && step.actionLabel && !step.done ? (
               <Link
                 to={step.to}
-                className="text-caption text-primary hover:text-primary-hover focus-visible:ring-primary/40 inline-flex shrink-0 items-center gap-1 rounded-sm font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+                className="text-caption text-primary hover:text-primary-hover focus-visible:ring-primary/30 inline-flex shrink-0 items-center gap-1 rounded-sm font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
               >
                 <span>{step.actionLabel}</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

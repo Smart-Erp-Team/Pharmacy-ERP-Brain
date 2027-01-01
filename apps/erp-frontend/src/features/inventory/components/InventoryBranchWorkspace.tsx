@@ -20,12 +20,14 @@ export interface InventoryBranchWorkspaceProps {
   branchState: UseInventoryBranchStateResult;
   activeTab: string;
   onTabChange: (tab: string) => void;
+  productsPath?: string;
 }
 
 export function InventoryBranchWorkspace({
   branchState,
   activeTab,
   onTabChange,
+  productsPath,
 }: InventoryBranchWorkspaceProps) {
   const [pendingReversalTxn, setPendingReversalTxn] =
     useState<InventoryTxn | null>(null);
@@ -74,33 +76,40 @@ export function InventoryBranchWorkspace({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {tabBarLabels.length > 1 ? (
-          <Tabs
-            labels={tabBarLabels}
-            activeLabel={isPowerSubView ? '' : currentTab}
-            onChange={handleTabChange}
-          />
-        ) : (
-          <div />
-        )}
-        {isPowerSubView ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            leadingIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
-            onClick={() => handleTabChange(INVENTORY_TAB_STOCK)}
-          >
-            Back to {INVENTORY_TAB_STOCK}
-          </Button>
-        ) : null}
-      </div>
+      {tabBarLabels.length > 1 || isPowerSubView ? (
+        <div className="flex flex-col gap-2">
+          {tabBarLabels.length > 1 ? (
+            <Tabs
+              variant="underline"
+              labels={tabBarLabels}
+              activeLabel={isPowerSubView ? '' : currentTab}
+              onChange={handleTabChange}
+            />
+          ) : null}
+          {isPowerSubView ? (
+            <div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                leadingIcon={
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                }
+                onClick={() => handleTabChange(INVENTORY_TAB_STOCK)}
+              >
+                Back to {INVENTORY_TAB_STOCK}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {currentTab === INVENTORY_TAB_STOCK ? (
         <StockBalancesTab
           branchId={branchState.branchId}
+          branchName={branchState.branchName}
           isBranchesLoading={branchState.isBranchesLoading}
+          productsPath={productsPath}
         />
       ) : currentTab === INVENTORY_TAB_BATCH_AUDIT ? (
         <BatchAuditTab />

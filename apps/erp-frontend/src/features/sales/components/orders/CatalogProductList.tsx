@@ -27,25 +27,30 @@ export function CatalogProductList({
   return (
     <ul
       aria-label="Catalog products"
-      className="border-border divide-border max-h-52 divide-y overflow-y-auto rounded-md border"
+      className="border-border divide-border max-h-[340px] divide-y overflow-y-auto rounded-md border"
     >
       {products.map((product) => {
         const isSelected = selectedProductId === product.product_id;
         return (
           <li
             key={product.product_id}
-            className={`flex items-center justify-between gap-3 px-3 py-2 ${isSelected ? 'bg-primary-soft' : 'bg-surface'}`}
+            className={`flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors duration-150 ${
+              isSelected
+                ? 'bg-primary-soft'
+                : 'bg-surface hover:bg-background/60'
+            }`}
           >
-            <div className="flex flex-col">
-              <span className="text-body text-text font-semibold">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-body text-text truncate font-semibold">
                 {product.name}
               </span>
-              <span className="text-caption text-text-muted">
+              <span className="text-caption text-text-muted tabular-nums">
                 SKU: {product.sku}
                 {product.barcode ? ` · Barcode: ${product.barcode}` : ''}
               </span>
             </div>
             <Button
+              size="sm"
               variant={isSelected ? 'primary' : 'secondary'}
               onClick={() => onSelectProduct(product)}
             >

@@ -127,6 +127,12 @@ export function SalesReturnLineRow({
         </span>
       </label>
 
+      {lineErrors?.invoice_line_id?.message ? (
+        <p role="alert" className="text-body-sm text-danger font-medium">
+          {lineErrors.invoice_line_id.message}
+        </p>
+      ) : null}
+
       <ReturnLineControlsGrid
         index={index}
         control={control}

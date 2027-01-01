@@ -10,10 +10,11 @@ import { create } from 'zustand';
 import { authService } from '../features/auth/api/authService';
 import { ApiClientError, syncApiClientBaseUrl } from '../lib/api/client';
 import {
-  formatApiErrorMessage,
+  formatTransportErrorMessage,
   getServerSupportTraceId,
 } from '../lib/api/errorFormatting';
 import { posSessionStorage } from '../lib/api/posSessionStorage';
+import { BRAIN_CACHE_ROOT } from '../lib/brainCache';
 import { isAllowedBranch } from '../lib/auth/permissions';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 import { notifySessionEnd } from '../lib/auth/sessionEvents';
@@ -57,6 +58,26 @@ function reconcileActiveBranchId(
     return userContext.branch_ids[0] ?? null;
   }
   return currentActiveBranchId;
+}
+
+function hasSameBranchIds(
+  left: readonly string[],
+  right: readonly string[]
+): boolean {
+  if (left.length !== right.length) {
+    return false;
+  }
+  const leftSet = new Set(left);
+  const rightSet = new Set(right);
+  if (leftSet.size !== rightSet.size) {
+    return false;
+  }
+  for (const id of leftSet) {
+    if (!rightSet.has(id)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function isDefinitiveAuthRejection(error: unknown): boolean {
@@ -169,11 +190,7 @@ async function hydrateSession(
       initSupportRef: rejected ? undefined : getServerSupportTraceId(error),
       initError: rejected
         ? null
-        : error instanceof ApiClientError
-          ? formatApiErrorMessage(error, DEFAULT_SESSION_INIT_ERROR)
-          : error instanceof Error && error.message.trim()
-            ? error.message
-            : DEFAULT_SESSION_INIT_ERROR,
+        : formatTransportErrorMessage(error, DEFAULT_SESSION_INIT_ERROR),
     });
     throw error;
   }
@@ -375,11 +392,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         initSupportRef: rejected ? undefined : getServerSupportTraceId(error),
         initError: rejected
           ? null
-          : error instanceof ApiClientError
-            ? formatApiErrorMessage(error, DEFAULT_SESSION_INIT_ERROR)
-            : error instanceof Error && error.message.trim()
-              ? error.message
-              : DEFAULT_SESSION_INIT_ERROR,
+          : formatTransportErrorMessage(error, DEFAULT_SESSION_INIT_ERROR),
       });
       queryClient.clear();
     }
@@ -422,12 +435,24 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     const state = get();
     if (!state.isAuthenticated) return;
 
+    const previousUser = state.currentUser;
+    const accessContextChanged =
+      previousUser !== null &&
+      (previousUser.organization_id !== user.organization_id ||
+        previousUser.role !== user.role ||
+        previousUser.branch_scope !== user.branch_scope ||
+        !hasSameBranchIds(previousUser.branch_ids, user.branch_ids));
+
     const nextActiveBranchId = reconcileActiveBranchId(
       user,
       state.activeBranchId
     );
     if (nextActiveBranchId !== state.activeBranchId) {
       clearPosSessionState();
+    }
+
+    if (accessContextChanged) {
+      queryClient.removeQueries({ queryKey: BRAIN_CACHE_ROOT });
     }
 
     set({

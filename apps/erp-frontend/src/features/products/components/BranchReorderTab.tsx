@@ -1,7 +1,4 @@
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { useState } from 'react';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader } from '../../../components/ui/Card';
@@ -9,50 +6,44 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Select } from '../../../components/ui/Select';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
+import { canApproveBrainProposals } from '../../../lib/auth/permissions';
 import type { Product } from '../../../types/api';
 import { useBranchReorderTab } from '../hooks/useReorderRuleForm';
+import { AiReorderSuggestionBanner } from './AiReorderSuggestionBanner';
 import { BranchStockSummaryPill } from './BranchStockSummaryPill';
 import { ReorderRuleForm } from './ReorderRuleForm';
 
 export interface BranchReorderTabProps {
   product: Product;
   canWriteOverride?: boolean;
-}
-
-function renderRetryAlert(
-  title: string,
-  error: unknown,
-  fallback: string,
-  busy: boolean,
-  onRetry: () => void
-) {
-  return (
-    <ErrorAlert
-      title={title}
-      error={{
-        message: formatApiErrorMessage(error, fallback),
-        supportRef: getServerSupportTraceId(error),
-      }}
-      isRetrying={busy}
-      onRetry={onRetry}
-    />
-  );
+  initialBranchId?: string | null;
 }
 
 export function BranchReorderTab({
   product,
   canWriteOverride = true,
+  initialBranchId,
 }: BranchReorderTabProps) {
+  const [ruleFormResetKey, setRuleFormResetKey] = useState(0);
   const {
     canRead,
     canWrite,
     runtime,
+    currentUser,
     branchesQ,
     options,
     branchId,
+    branchLabel,
     setSelectedId,
     ruleQ,
-  } = useBranchReorderTab(product.product_id, canWriteOverride);
+  } = useBranchReorderTab(
+    product.product_id,
+    canWriteOverride,
+    initialBranchId
+  );
+  const showAiBanner =
+    canApproveBrainProposals(runtime, currentUser) && branchId.length > 0;
 
   return (
     <Card>
@@ -60,10 +51,12 @@ export function BranchReorderTab({
         title="Reorder Levels"
         description="Branch-specific stock thresholds measured in the product base unit."
         action={
-          <Badge variant="info">Base unit: {product.base_uom_code}</Badge>
+          <Badge variant="info" className="font-mono">
+            Base unit: {product.base_uom_code}
+          </Badge>
         }
       />
-      <div className="flex flex-col gap-4 p-4">
+      <div className="flex flex-col gap-5 p-5">
         {!canRead ? (
           <Alert variant="warning" title="Access restricted">
             Reorder configuration requires inventory read permission.
@@ -73,13 +66,15 @@ export function BranchReorderTab({
             <Skeleton className="h-9 w-72" />
           </div>
         ) : branchesQ.isError ? (
-          renderRetryAlert(
-            'Could not load branches',
-            branchesQ.error,
-            'Unable to load branches.',
-            branchesQ.isFetching,
-            () => void branchesQ.refetch()
-          )
+          <ErrorAlert
+            title="Could not load branches"
+            error={queryErrorFeedback(branchesQ.error, {
+              fallbackTitle: 'Could not load branches',
+              fallbackMessage: 'Unable to load branches.',
+            })}
+            isRetrying={branchesQ.isFetching}
+            onRetry={() => void branchesQ.refetch()}
+          />
         ) : options.length === 0 ? (
           <EmptyState
             title="No branches available"
@@ -104,13 +99,15 @@ export function BranchReorderTab({
               />
             </div>
             {ruleQ.isError ? (
-              renderRetryAlert(
-                'Could not load reorder rule',
-                ruleQ.error,
-                'Unable to load reorder rule.',
-                ruleQ.isFetching,
-                () => void ruleQ.refetch()
-              )
+              <ErrorAlert
+                title="Could not load reorder rule"
+                error={queryErrorFeedback(ruleQ.error, {
+                  fallbackTitle: 'Could not load reorder rule',
+                  fallbackMessage: 'Unable to load reorder rule.',
+                })}
+                isRetrying={ruleQ.isFetching}
+                onRetry={() => void ruleQ.refetch()}
+              />
             ) : ruleQ.isLoading ? (
               <div
                 role="status"
@@ -120,14 +117,25 @@ export function BranchReorderTab({
                 <Skeleton className="h-24 w-full" />
               </div>
             ) : (
-              <ReorderRuleForm
-                key={`${product.product_id}-${branchId}`}
-                branchId={branchId}
-                product={product}
-                rule={ruleQ.data ?? null}
-                canWrite={canWrite}
-                runtime={runtime}
-              />
+              <>
+                {showAiBanner ? (
+                  <AiReorderSuggestionBanner
+                    product={product}
+                    branchId={branchId}
+                    branchLabel={branchLabel}
+                    currentRule={ruleQ.data ?? null}
+                    onApproved={() => setRuleFormResetKey((prev) => prev + 1)}
+                  />
+                ) : null}
+                <ReorderRuleForm
+                  key={`${product.product_id}-${branchId}-${ruleFormResetKey}`}
+                  branchId={branchId}
+                  product={product}
+                  rule={ruleQ.data ?? null}
+                  canWrite={canWrite}
+                  runtime={runtime}
+                />
+              </>
             )}
           </>
         )}

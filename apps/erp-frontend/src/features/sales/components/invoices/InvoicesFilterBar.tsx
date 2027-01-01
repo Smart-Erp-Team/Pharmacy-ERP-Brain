@@ -1,9 +1,10 @@
-import { ClearFiltersButton } from '../../../../components/ui/ClearFiltersButton';
-import { historyDateFields } from '../../../../lib/dateUtils';
 import { Search } from 'lucide-react';
+import { ClearFiltersButton } from '../../../../components/ui/ClearFiltersButton';
 import { Input } from '../../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../../components/ui/Select';
+import { TableToolbar } from '../../../../components/ui/TableToolbar';
 import { PAYMENT_STATUSES } from '../../../../lib/api/salesNormalizers';
+import { SalesDateRangeInputs } from '../SalesDateRangeInputs';
 import { formatPaymentStatusLabel } from './invoiceFormatters';
 import { SalesDatePresetBar } from './SalesDatePresetBar';
 import type { SalesDatePresetId } from './salesDatePresets';
@@ -53,68 +54,58 @@ export function InvoicesFilterBar({
   onDatePresetSelect,
   onClearFilters,
 }: InvoicesFilterBarProps) {
-  const dates = historyDateFields(
-    fromDate,
-    toDate,
-    onFromDateChange,
-    onToDateChange
-  );
-  const gridColsClass = showBranchFilter
-    ? 'lg:grid-cols-[minmax(160px,1.05fr)_minmax(190px,1.35fr)_minmax(135px,0.9fr)_minmax(135px,0.9fr)_minmax(150px,0.95fr)]'
-    : 'lg:grid-cols-[minmax(200px,1.4fr)_minmax(145px,0.9fr)_minmax(145px,0.9fr)_minmax(160px,1fr)]';
-
   return (
-    <div className="border-border bg-background/40 flex flex-col gap-3 border-b px-5 py-3.5">
-      <SalesDatePresetBar
-        activePreset={activeDatePreset}
-        onSelectPreset={onDatePresetSelect}
-      />
-      <div
-        className={`grid grid-cols-1 items-end gap-3 md:grid-cols-2 ${gridColsClass}`}
-      >
-        {showBranchFilter ? (
-          <div className="min-w-0">
+    <TableToolbar
+      search={
+        <Input
+          clearable
+          data-primary-search="true"
+          onClear={() => onInvoiceNoChange('')}
+          aria-label="Invoice number"
+          maxLength={40}
+          placeholder="Search by invoice number..."
+          leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+          value={invoiceNo}
+          onChange={(event) => onInvoiceNoChange(event.target.value)}
+        />
+      }
+      filters={
+        <>
+          {showBranchFilter ? (
+            <div className="min-w-[160px]">
+              <Select
+                aria-label="Branch"
+                options={branchOptions}
+                value={branchId}
+                onChange={(event) => onBranchChange(event.target.value)}
+              />
+            </div>
+          ) : null}
+          <div className="min-w-[168px]">
             <Select
-              label="Branch"
-              options={branchOptions}
-              value={branchId}
-              onChange={(event) => onBranchChange(event.target.value)}
+              aria-label="Payment status"
+              options={PAYMENT_STATUS_OPTIONS}
+              value={paymentStatus}
+              onChange={(event) => onPaymentStatusChange(event.target.value)}
             />
           </div>
-        ) : null}
-        <div className="min-w-0">
-          <Input
-            clearable
-            data-primary-search="true"
-            onClear={() => onInvoiceNoChange('')}
-            label="Invoice number"
-            maxLength={40}
-            placeholder="Search by invoice number..."
-            leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-            value={invoiceNo}
-            onChange={(event) => onInvoiceNoChange(event.target.value)}
+          <SalesDateRangeInputs
+            fromDate={fromDate}
+            toDate={toDate}
+            onFromDateChange={onFromDateChange}
+            onToDateChange={onToDateChange}
           />
-        </div>
-        <div className="min-w-0">
-          <Input label="From date" type="date" {...dates.from} />
-        </div>
-        <div className="min-w-0">
-          <Input label="To date" type="date" {...dates.to} />
-        </div>
-        <div className="min-w-0">
-          <Select
-            label="Payment status"
-            options={PAYMENT_STATUS_OPTIONS}
-            value={paymentStatus}
-            onChange={(event) => onPaymentStatusChange(event.target.value)}
-          />
-        </div>
-      </div>
-      {hasActiveFilters ? (
-        <div className="flex justify-end">
-          <ClearFiltersButton onClick={onClearFilters} />
-        </div>
-      ) : null}
-    </div>
+          {hasActiveFilters ? (
+            <ClearFiltersButton onClick={onClearFilters} />
+          ) : null}
+        </>
+      }
+      secondaryRow={
+        <SalesDatePresetBar
+          activePreset={activeDatePreset}
+          onSelectPreset={onDatePresetSelect}
+        />
+      }
+    />
   );
 }

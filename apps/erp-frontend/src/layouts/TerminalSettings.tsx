@@ -1,18 +1,12 @@
-import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { formatUtcTimestamp } from '../lib/dateUtils';
-import { toast } from '../lib/toast';
+import { useState } from 'react';
 import { Alert } from '../components/ui/Alert';
-import { Modal } from '../components/ui/Modal';
 import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
-import {
-  useLocalNodeStatusQuery,
-  useResetLocalNodeMutation,
-} from '../lib/api/useLocalNode';
+import { Modal } from '../components/ui/Modal';
+import { useLocalNodeStatusQuery } from '../lib/api/useLocalNode';
+import { formatUtcTimestamp } from '../lib/dateUtils';
 import type { LocalNodeStatus } from '../types/api';
-import { resetSummary, resetFailure } from './terminalMessages';
-import { PATHS } from '../routes/paths';
+import { TerminalReauthorizeSection } from './TerminalReauthorizeSection';
+import { TerminalResetSection } from './TerminalResetSection';
 
 interface Props {
   status: LocalNodeStatus;
@@ -22,36 +16,12 @@ interface Props {
 }
 
 export function TerminalSettings({ status, onClose, onSync, syncing }: Props) {
-  const navigate = useNavigate();
-  const [code, setCode] = useState('');
-  const lock = useRef(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const [isReauthorizing, setIsReauthorizing] = useState(false);
   const check = useLocalNodeStatusQuery({ verifyOnMount: true });
-  const reset = useResetLocalNodeMutation((res) => {
-    toast.success(resetSummary(res));
-    navigate(PATHS.ACTIVATE_BRANCH, { replace: true });
-  });
-  const error = reset.error;
-  const { title, message, supportRef, issue, unavailable } =
-    resetFailure(error);
-  const busy = reset.isPending;
-  const blocked =
-    busy ||
-    syncing ||
-    unavailable ||
-    check.isError ||
-    check.isFetching ||
-    !check.isFetchedAfterMount ||
-    !status.branch_code?.trim() ||
-    code !== status.branch_code;
-  function submit() {
-    if (blocked || lock.current) return;
-    lock.current = true;
-    reset.mutate(undefined, {
-      onSettled: () => {
-        lock.current = false;
-      },
-    });
-  }
+  const liveStatus = check.isError || !check.data ? status : check.data;
+  const busy = isResetting || isReauthorizing;
+
   return (
     <Modal
       size="lg"
@@ -59,85 +29,92 @@ export function TerminalSettings({ status, onClose, onSync, syncing }: Props) {
       title="Branch Terminal Settings"
       closeDisabled={busy}
       onClose={() => {
-        if (!busy && !lock.current) onClose();
+        if (!busy) onClose();
       }}
+      footer={
+        <Button variant="secondary" disabled={busy} onClick={onClose}>
+          Close
+        </Button>
+      }
     >
       <div className="text-body flex flex-col gap-4 [overflow-wrap:anywhere]">
-        <section className="border-border rounded-md border p-4">
+        <section className="border-border flex flex-col gap-2 rounded-md border p-4">
           <h3 className="font-semibold">
-            {status.branch_code} — {status.branch_name}
+            {liveStatus.branch_code} — {liveStatus.branch_name}
           </h3>
-          <p>
-            Connected to Central Office:{' '}
-            {status.cloud_base_url ?? 'Unavailable'}
-          </p>
-          <p>Last full sync: {formatUtcTimestamp(status.last_bootstrap_at)}</p>
-          <p>Pending updates: {status.pending_outbox_count}</p>
-          <Button
-            variant="secondary"
-            disabled={busy}
-            isLoading={syncing}
-            onClick={onSync}
-          >
-            Sync Now
-          </Button>
-        </section>
-        <section className="border-danger text-body flex flex-col gap-3 rounded-md border p-4">
-          <h3 className="text-danger font-semibold">
-            Disconnect &amp; Reset This Terminal
-          </h3>
-          <p>
-            Pending updates will be synced to Central Office first. If Central
-            Office cannot be reached or a sync conflict exists, reset will be
-            blocked and no local data will be lost.
-          </p>
-          <p>
-            Once synced, all local branch data on this terminal will be cleared
-            and all users will be signed out. This includes local purchasing
-            data.
-          </p>
-          {!status.branch_code?.trim() && (
-            <Alert variant="warning">
-              Branch code unavailable. Verify terminal status before unlinking.
-            </Alert>
-          )}
-          <Input
-            label={
-              'Type branch code to confirm: ' +
-              (status.branch_code ?? 'Unavailable')
-            }
-            autoComplete="off"
-            disabled={busy || !status.branch_code?.trim()}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
-          {error && (
-            <Alert variant="danger" title={title} supportRef={supportRef}>
-              {[message, issue].filter(Boolean).join(' ')}
-            </Alert>
-          )}
-          {(check.isError || !status.branch_code?.trim()) && (
-            <Button
-              disabled={busy || check.isFetching}
-              onClick={() => void check.refetch()}
+          <dl className="text-body-sm grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            <div>
+              <dt className="text-text-muted">Connected to Central Office</dt>
+              <dd className="text-text font-medium">
+                {liveStatus.cloud_base_url ?? 'Unavailable'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-text-muted">Last full sync</dt>
+              <dd className="text-text tabular-nums">
+                {formatUtcTimestamp(liveStatus.last_bootstrap_at)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-text-muted">Sync credential expires</dt>
+              <dd className="text-text tabular-nums">
+                {liveStatus.credential_expires_at
+                  ? formatUtcTimestamp(liveStatus.credential_expires_at)
+                  : 'Managed by server'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-text-muted">Pending updates</dt>
+              <dd className="text-text font-semibold tabular-nums">
+                {liveStatus.pending_outbox_count}
+                {liveStatus.parked_outbox_count > 0
+                  ? ` (${liveStatus.parked_outbox_count} parked awaiting Central Office review)`
+                  : ''}
+              </dd>
+            </div>
+          </dl>
+
+          {liveStatus.last_sync_error_message ? (
+            <Alert
+              variant={liveStatus.auth_failed ? 'danger' : 'warning'}
+              title={
+                liveStatus.auth_failed
+                  ? 'Authorization error'
+                  : 'Last sync notice'
+              }
             >
-              Retry status check
+              {liveStatus.last_sync_error_message}
+            </Alert>
+          ) : null}
+
+          <div className="pt-1">
+            <Button
+              variant="secondary"
+              disabled={busy}
+              isLoading={syncing}
+              onClick={onSync}
+            >
+              Sync Now
             </Button>
-          )}
-          {busy && (
-            <p role="status">
-              Syncing pending operations &amp; clearing local terminal data...
-            </p>
-          )}
-          <Button
-            variant="danger"
-            disabled={blocked}
-            isLoading={busy}
-            onClick={submit}
-          >
-            {error ? 'Retry Sync & Reset' : 'Sync & Unlink Terminal'}
-          </Button>
+          </div>
         </section>
+
+        <TerminalReauthorizeSection
+          status={liveStatus}
+          disabled={isResetting || syncing}
+          onBusyChange={setIsReauthorizing}
+        />
+
+        <TerminalResetSection
+          status={liveStatus}
+          syncing={syncing}
+          reauthorizing={isReauthorizing}
+          statusCheckError={check.isError}
+          statusCheckFetching={check.isFetching}
+          statusCheckVerified={check.isFetchedAfterMount}
+          onRetryStatusCheck={() => void check.refetch()}
+          onBusyChange={setIsResetting}
+        />
       </div>
     </Modal>
   );

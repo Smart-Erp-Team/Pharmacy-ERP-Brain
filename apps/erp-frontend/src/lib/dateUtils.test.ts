@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatIsoDate,
+  formatLocalTimestamp,
+  formatShortIsoDate,
   formatUtcTimestamp,
   getTodayLocalIsoDate,
   utcDayBoundary,
@@ -33,6 +36,19 @@ describe('dateUtils', () => {
       '2026-12-07T23:59:59.999999Z'
     );
     expect(getTodayLocalIsoDate(new Date(2026, 11, 7))).toBe('2026-12-07');
+  });
+
+  it('formats calendar ISO dates in UTC without day shift and local timestamps without UTC suffix', () => {
+    expect(formatIsoDate('2026-04-12')).toBe('12 Apr 2026');
+    expect(formatIsoDate('2026-04-12T23:59:59Z')).toBe('12 Apr 2026');
+    expect(formatIsoDate('2026-02-30')).toBe('Unavailable');
+    expect(formatIsoDate(null)).toBe('Unavailable');
+    expect(formatShortIsoDate('2026-04-12')).toBe('12 Apr');
+    expect(formatShortIsoDate('')).toBe('—');
+    const local = formatLocalTimestamp('2026-04-12T14:30:00Z');
+    expect(local).not.toBe('Unavailable');
+    expect(local).not.toContain('UTC');
+    expect(formatLocalTimestamp('not-a-date', '—')).toBe('—');
   });
 });
 

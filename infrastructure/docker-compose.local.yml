@@ -61,16 +61,24 @@ services:
       ConnectionStrings__DefaultConnection: Host=erp-local-db;Port=5432;Database=erp_local_db;Username=erp_app;Password=${ERP_APP_PASSWORD:-DevAppPass123!};
     volumes:
       - erp_local_node_data:/root/.local/share
+      - erp_local_dp_keys:/root/.aspnet/DataProtection-Keys
     depends_on:
       erp-local-db:
         condition: service_healthy
       erp-local-migrator:
         condition: service_completed_successfully
       erp-backend:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /.well-known/jwks.json HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && head -n 1 <&3 | grep -q \" 200 \"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     networks:
       - pharmacy-net
 
 volumes:
   erp_local_db_data:
   erp_local_node_data:
+  erp_local_dp_keys:

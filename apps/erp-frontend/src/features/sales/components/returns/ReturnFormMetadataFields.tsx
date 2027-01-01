@@ -56,6 +56,7 @@ export function ReturnFormMetadataFields({
               <Select
                 ref={field.ref}
                 label="Return reason"
+                required
                 name={field.name}
                 options={REASON_SELECT_OPTIONS}
                 value={field.value}
@@ -127,6 +128,12 @@ export function ReturnFormMetadataFields({
             />
           )}
         />
+
+        {errors.issue_cash_refund?.message ? (
+          <p role="alert" className="text-body-sm text-danger font-medium">
+            {errors.issue_cash_refund.message}
+          </p>
+        ) : null}
 
         {!issueCashRefund ? (
           <Alert variant="warning" title="Cash refund will stay pending">

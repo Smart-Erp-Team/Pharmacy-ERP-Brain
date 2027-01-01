@@ -96,7 +96,8 @@ public sealed class FileBranchNodeStateStore : IBranchNodeStateStore
             ProtectedRuntimeCredential: protectedCredential,
             CredentialExpiresAt: normalizedState.CredentialExpiresAt,
             EnrolledAtUtc: normalizedState.EnrolledAtUtc,
-            LastBootstrapAtUtc: normalizedState.LastBootstrapAtUtc);
+            LastBootstrapAtUtc: normalizedState.LastBootstrapAtUtc,
+            CredentialIssuedAtUtc: normalizedState.CredentialIssuedAtUtc);
 
         var serialized = JsonSerializer.Serialize(document, StorageJsonOptions);
 
@@ -154,7 +155,72 @@ public sealed class FileBranchNodeStateStore : IBranchNodeStateStore
                 ProtectedRuntimeCredential: protectedCredential,
                 CredentialExpiresAt: updated.CredentialExpiresAt,
                 EnrolledAtUtc: updated.EnrolledAtUtc,
-                LastBootstrapAtUtc: updated.LastBootstrapAtUtc);
+                LastBootstrapAtUtc: updated.LastBootstrapAtUtc,
+                CredentialIssuedAtUtc: updated.CredentialIssuedAtUtc);
+
+            var serialized = JsonSerializer.Serialize(document, StorageJsonOptions);
+            WriteAtomicallyLocked(serialized);
+            _cachedState = updated;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task UpdateCredentialAsync(
+        Guid organizationId,
+        Guid branchId,
+        string runtimeCredential,
+        DateTimeOffset issuedAtUtc,
+        DateTimeOffset expiresAtUtc,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+            throw new ArgumentException("OrganizationId is required.", nameof(organizationId));
+        if (branchId == Guid.Empty)
+            throw new ArgumentException("BranchId is required.", nameof(branchId));
+        if (string.IsNullOrWhiteSpace(runtimeCredential))
+            throw new ArgumentException("RuntimeCredential is required.", nameof(runtimeCredential));
+
+        ct.ThrowIfCancellationRequested();
+
+        var normalizedCredential = runtimeCredential.Trim();
+
+        lock (_syncLock)
+        {
+            if (!_loadedFromDisk)
+            {
+                _cachedState = TryLoadFromDiskLocked();
+                _loadedFromDisk = true;
+            }
+
+            if (_cachedState is null
+                || _cachedState.OrganizationId != organizationId
+                || _cachedState.BranchId != branchId)
+            {
+                throw new InvalidOperationException(
+                    "Cannot update runtime credential because no matching enrolled branch state exists in the local node state store.");
+            }
+
+            var updated = _cachedState with
+            {
+                RuntimeCredential = normalizedCredential,
+                CredentialIssuedAtUtc = issuedAtUtc,
+                CredentialExpiresAt = expiresAtUtc
+            };
+
+            var protectedCredential = _protector.Protect(updated.RuntimeCredential);
+            var document = new PersistedBranchNodeStateDocument(
+                OrganizationId: updated.OrganizationId,
+                BranchId: updated.BranchId,
+                BranchCode: updated.BranchCode,
+                BranchName: updated.BranchName,
+                CloudBaseUrl: updated.CloudBaseUrl,
+                ProtectedRuntimeCredential: protectedCredential,
+                CredentialExpiresAt: updated.CredentialExpiresAt,
+                EnrolledAtUtc: updated.EnrolledAtUtc,
+                LastBootstrapAtUtc: updated.LastBootstrapAtUtc,
+                CredentialIssuedAtUtc: updated.CredentialIssuedAtUtc);
 
             var serialized = JsonSerializer.Serialize(document, StorageJsonOptions);
             WriteAtomicallyLocked(serialized);
@@ -226,7 +292,8 @@ public sealed class FileBranchNodeStateStore : IBranchNodeStateStore
                 RuntimeCredential: clearCredential,
                 CredentialExpiresAt: document.CredentialExpiresAt,
                 EnrolledAtUtc: document.EnrolledAtUtc,
-                LastBootstrapAtUtc: document.LastBootstrapAtUtc);
+                LastBootstrapAtUtc: document.LastBootstrapAtUtc,
+                CredentialIssuedAtUtc: document.CredentialIssuedAtUtc);
         }
         catch (CryptographicException)
         {
@@ -352,5 +419,6 @@ public sealed class FileBranchNodeStateStore : IBranchNodeStateStore
         string ProtectedRuntimeCredential,
         DateTimeOffset? CredentialExpiresAt,
         DateTimeOffset EnrolledAtUtc,
-        DateTimeOffset? LastBootstrapAtUtc);
+        DateTimeOffset? LastBootstrapAtUtc,
+        DateTimeOffset? CredentialIssuedAtUtc = null);
 }

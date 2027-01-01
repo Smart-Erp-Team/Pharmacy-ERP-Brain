@@ -21,6 +21,7 @@ import {
   CASHIER_MOCK_USER,
   handlers,
   resetMockAuth,
+  resetMockBrainState,
   resetMockCapabilities,
   resetMockDashboard,
   resetMockLocalNode,
@@ -43,6 +44,8 @@ const DASHBOARD_PATH_PROPS = {
   salesInvoicesPath: PATHS.SALES_INVOICES,
   productsPath: PATHS.PRODUCTS,
   employeesPath: PATHS.EMPLOYEES,
+  auditPath: PATHS.AUDIT,
+  aiPath: PATHS.AI,
 } as const;
 
 const activeQueryClients: Array<{ clear: () => void }> = [];
@@ -75,6 +78,7 @@ afterAll(() => server.close());
 beforeEach(() => {
   server.resetHandlers();
   resetMockAuth();
+  resetMockBrainState();
   resetMockCapabilities();
   resetMockDashboard();
   resetMockLocalNode();
@@ -98,6 +102,7 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   resetMockAuth();
+  resetMockBrainState();
   resetMockCapabilities();
   resetMockDashboard();
   resetMockLocalNode();
@@ -129,7 +134,7 @@ describe('DashboardPage', () => {
     expect(screen.getByText('510 invoices')).toBeDefined();
 
     expect(screen.getByText('All Branches')).toBeDefined();
-    expect(screen.getByText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/)).toBeDefined();
+    expect(screen.getByText(/^\d{2} [A-Z][a-z]{2} \d{4}$/)).toBeDefined();
     expect(screen.queryByText('Pending Sync Outbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sync Now' })).toBeNull();
     expect(
@@ -163,7 +168,7 @@ describe('DashboardPage', () => {
     expect(screen.getByText('18 invoices')).toBeDefined();
   });
 
-  it('links Stock to Reorder and Expiry Watch pills using uppercase stock_status and shows Needs Attention strip with query params', async () => {
+  it('links Stock to Reorder and Expiry Watch pills, omits Held orders from Needs Attention, and surfaces urgent refunds, sync issues, and AI approvals', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     await loginAs(ADMIN_MOCK_USER.username, 'cloud');
 
@@ -172,6 +177,9 @@ describe('DashboardPage', () => {
       out_of_stock_count: 3,
       near_expiry_batches_count: 6,
       expired_batches_count: 2,
+      open_draft_orders_count: 5,
+      pending_refund_returns_count: 2,
+      pending_sync_reconciliations_count: 1,
     });
     renderDashboard();
 
@@ -202,22 +210,35 @@ describe('DashboardPage', () => {
     expect(within(expiredLink).getByText('2')).toBeDefined();
 
     expect(screen.getByText('Needs Attention')).toBeDefined();
-    const heldLink = screen.getByRole('link', { name: /held orders?/i });
-    expect(heldLink.getAttribute('href')).toBe(
-      `${PATHS.SALES_ORDERS}?status=DRAFT`
-    );
+    expect(screen.queryByText(/held orders?/i)).toBeNull();
     const refundsLink = screen.getByRole('link', { name: /pending refunds?/i });
     expect(refundsLink.getAttribute('href')).toBe(
       `${PATHS.SALES_RETURNS}?refund_status=NOT_REFUNDED`
     );
+    const syncLink = screen.getByRole('link', {
+      name: /blocked sync update/i,
+    });
+    expect(syncLink.getAttribute('href')).toBe(`${PATHS.AUDIT}?tab=sync`);
+    const aiApprovalsLink = await screen.findByRole('link', {
+      name: /pending AI approval/i,
+    });
+    expect(aiApprovalsLink.getAttribute('href')).toBe(
+      `${PATHS.AI}?tab=approvals`
+    );
   });
 
-  it('hides Needs Attention strip when held orders and pending refunds are both zero', async () => {
+  it('hides Needs Attention strip when urgent items are zero even if held orders exist', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     await loginAs(ADMIN_MOCK_USER.username, 'cloud');
+    server.use(
+      http.get('*/brain/api/v1/brain/proposals', () =>
+        HttpResponse.json({ items: [] })
+      )
+    );
     setMockDashboardOverviewOverride({
-      open_draft_orders_count: 0,
+      open_draft_orders_count: 4,
       pending_refund_returns_count: 0,
+      pending_sync_reconciliations_count: 0,
     });
 
     renderDashboard();
@@ -385,6 +406,57 @@ describe('DashboardPage', () => {
     expect(
       screen.queryByRole('status', { name: 'Loading workspace overview' })
     ).toBeNull();
+  });
+
+  it('shows Branch access restricted without Retry on 403 FORBIDDEN_BRANCH and appends 422 details without Retry (CAT-11)', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await loginAs(ADMIN_MOCK_USER.username, 'cloud');
+
+    server.use(
+      http.get('*/api/v1/dashboard/overview', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'FORBIDDEN_BRANCH',
+              message: 'You are not authorized to access this branch.',
+              details: [],
+              trace_id: 'trace-dash-403-branch',
+            },
+          },
+          { status: 403 }
+        )
+      )
+    );
+
+    const { unmount } = renderDashboard();
+
+    expect(await screen.findByText('Branch access restricted')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.queryByText(/Support ref:/)).toBeNull();
+
+    unmount();
+    server.use(
+      http.get('*/api/v1/dashboard/overview', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'One or more validation errors occurred.',
+              details: [
+                { field: 'branch_id', issue: 'BranchId cannot be empty.' },
+              ],
+              trace_id: 'trace-dash-422',
+            },
+          },
+          { status: 422 }
+        )
+      )
+    );
+
+    renderDashboard();
+
+    expect(await screen.findByText(/BranchId cannot be empty\./)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 });
 

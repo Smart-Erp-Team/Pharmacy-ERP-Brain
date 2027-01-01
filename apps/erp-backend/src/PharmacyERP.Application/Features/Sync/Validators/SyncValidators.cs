@@ -171,6 +171,72 @@ public static class SyncValidators
     }
 
     /// <summary>
+    /// Validates an operator request to manually park a head-of-line sync operation.
+    /// </summary>
+    public static IReadOnlyList<ApiErrorDetailDto> ValidateParkRequest(ParkSyncOperationRequest? request)
+    {
+        var errors = new List<ApiErrorDetailDto>();
+
+        if (request is null || string.IsNullOrWhiteSpace(request.Reason))
+        {
+            errors.Add(new ApiErrorDetailDto("reason", "Reason is required."));
+            return errors;
+        }
+
+        var trimmedLength = request.Reason.Trim().Length;
+        if (trimmedLength < MinRetryReasonLength || trimmedLength > MaxRetryReasonLength)
+        {
+            errors.Add(new ApiErrorDetailDto(
+                "reason",
+                $"Reason must be between {MinRetryReasonLength} and {MaxRetryReasonLength} characters."));
+        }
+
+        return errors;
+    }
+
+    /// <summary>
+    /// Validates query parameters for <c>GET /api/v1/sync/operations/status</c>.
+    /// </summary>
+    public static IReadOnlyList<ApiErrorDetailDto> ValidateOperationsStatusParameters(
+        Guid branchId,
+        IReadOnlyCollection<Guid>? operationIds)
+    {
+        var errors = new List<ApiErrorDetailDto>();
+
+        if (branchId == Guid.Empty)
+        {
+            errors.Add(new ApiErrorDetailDto("branch_id", "BranchId is required."));
+        }
+
+        if (operationIds is null || operationIds.Count == 0)
+        {
+            errors.Add(new ApiErrorDetailDto("operation_ids", "At least one operation_id is required."));
+            return errors;
+        }
+
+        if (operationIds.Count > MaxBatchOperations)
+        {
+            errors.Add(new ApiErrorDetailDto(
+                "operation_ids",
+                $"OperationIds cannot exceed {MaxBatchOperations} items per request."));
+            return errors;
+        }
+
+        var index = 0;
+        foreach (var operationId in operationIds)
+        {
+            if (operationId == Guid.Empty)
+            {
+                errors.Add(new ApiErrorDetailDto($"operation_ids[{index}]", "OperationId cannot be empty."));
+            }
+
+            index++;
+        }
+
+        return errors;
+    }
+
+    /// <summary>
     /// Validates an operator request to discard/quarantine a conflicting sync operation.
     /// </summary>
     public static IReadOnlyList<ApiErrorDetailDto> ValidateDiscardRequest(DiscardSyncOperationRequest? request)

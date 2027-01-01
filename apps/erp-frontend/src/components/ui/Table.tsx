@@ -1,5 +1,5 @@
 import type { MouseEventHandler, ReactNode } from 'react';
-import { ArrowUpDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 
 export type SortDirection = 'ascending' | 'descending' | 'none';
 
@@ -29,7 +29,7 @@ export interface TableSectionProps {
 export function TableHeader({ children, className = '' }: TableSectionProps) {
   return (
     <thead
-      className={`bg-background/80 border-border border-b ${className}`.trim()}
+      className={`bg-background/70 border-border border-b ${className}`.trim()}
     >
       {children}
     </thead>
@@ -38,7 +38,7 @@ export function TableHeader({ children, className = '' }: TableSectionProps) {
 
 export function TableBody({ children, className = '' }: TableSectionProps) {
   return (
-    <tbody className={`[&>tr:hover]:bg-primary-soft/25 ${className}`}>
+    <tbody className={`[&>tr:hover]:bg-background/60 ${className}`.trim()}>
       {children}
     </tbody>
   );
@@ -52,7 +52,7 @@ export function TableRow({ children, className = '', onClick }: TableRowProps) {
   return (
     <tr
       onClick={onClick}
-      className={`border-border border-b transition-colors last:border-0 ${className}`.trim()}
+      className={`border-border border-b transition-colors duration-150 last:border-0 ${className}`.trim()}
     >
       {children}
     </tr>
@@ -84,16 +84,22 @@ export function TableHead({
     <th
       scope="col"
       aria-sort={sortDirection}
-      className={`text-text-muted text-micro px-3.5 py-2.5 font-semibold tracking-wide uppercase select-none ${numeric ? 'text-right tabular-nums' : alignRight ? 'text-right' : 'text-left'} ${className}`.trim()}
+      className={`text-text-muted text-micro px-4 py-2.5 font-semibold tracking-wider uppercase select-none ${numeric ? 'text-right tabular-nums' : alignRight ? 'text-right' : 'text-left'} ${className}`.trim()}
     >
       {isSortable ? (
         <button
           type="button"
           onClick={onSort}
-          className="hover:text-text focus-visible:ring-primary/40 inline-flex cursor-pointer items-center gap-1 rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+          className="hover:text-text focus-visible:ring-primary/30 inline-flex cursor-pointer items-center gap-1 rounded-sm transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
         >
           {children}
-          <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+          {sortDirection === 'ascending' ? (
+            <ArrowUp className="h-3 w-3" aria-hidden="true" />
+          ) : sortDirection === 'descending' ? (
+            <ArrowDown className="h-3 w-3" aria-hidden="true" />
+          ) : (
+            <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+          )}
         </button>
       ) : (
         children
@@ -105,21 +111,24 @@ export function TableHead({
 export interface TableCellProps extends TableSectionProps {
   printLabel?: string;
   numeric?: boolean;
+  title?: string;
 }
 
 /**
- * Body cell: small body text, numeric columns right aligned (DESIGN.md §9).
+ * Body cell: comfortable row breathing room, numeric columns right aligned.
  */
 export function TableCell({
   printLabel,
   children,
   className = '',
   numeric = false,
+  title,
 }: TableCellProps) {
   return (
     <td
       data-print-label={printLabel}
-      className={`text-text text-body-sm px-3.5 py-2.5 align-middle ${numeric ? 'text-right tabular-nums' : 'text-left'} ${className}`.trim()}
+      title={title}
+      className={`text-text text-body-sm px-4 py-3 align-middle ${numeric ? 'text-right tabular-nums' : 'text-left'} ${className}`.trim()}
     >
       {children}
     </td>

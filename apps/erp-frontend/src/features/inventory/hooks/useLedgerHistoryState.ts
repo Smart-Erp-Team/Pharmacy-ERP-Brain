@@ -1,13 +1,11 @@
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
-import {
+  formatLocalTimestamp,
   formatUtcTimestamp,
   historyDateFields,
   utcDayBoundary,
 } from '../../../lib/dateUtils';
-export { formatUtcTimestamp };
+export { formatLocalTimestamp, formatUtcTimestamp };
 import { useCallback, useMemo, useState, type ChangeEvent } from 'react';
 import {
   useAllEmployeesQuery,
@@ -82,12 +80,11 @@ export function formatSignedDelta(value: number | null | undefined): string {
 
 export function getTxnStatusBadgeVariant(
   status: InventoryTransactionStatus
-): 'success' | 'warning' | 'neutral' {
+): 'success' | 'neutral' {
   switch (status) {
     case 'POSTED':
       return 'success';
     case 'DRAFT':
-      return 'warning';
     case 'CANCELLED':
       return 'neutral';
     default: {
@@ -154,8 +151,13 @@ export function buildLedgerTxnMetaRows(
     },
     {
       label: 'Posted at',
-      value: txn.posted_at ? formatUtcTimestamp(txn.posted_at) : 'Unavailable',
-      valueClass: 'text-body-sm text-text mt-1',
+      value: txn.posted_at
+        ? formatLocalTimestamp(txn.posted_at)
+        : 'Unavailable',
+      title: txn.posted_at
+        ? formatUtcTimestamp(txn.posted_at, '') || undefined
+        : undefined,
+      valueClass: 'text-body-sm text-text mt-1 tabular-nums',
     },
     {
       label: 'Created by',
@@ -361,12 +363,24 @@ export function useLedgerHistoryState({
     (productsQuery.isError ? productsQuery.error : null) ??
     (locationsQuery.isError ? locationsQuery.error : null) ??
     (isAdmin && employeesQuery.isError ? employeesQuery.error : null);
-  const lookupErrorMessage = hasLookupError
-    ? formatApiErrorMessage(
-        firstLookupError,
-        'Some ledger labels (products, locations, or employees) could not be loaded.'
-      )
-    : undefined;
+  const lookupErrorFeedback = hasLookupError
+    ? queryErrorFeedback(firstLookupError, {
+        fallbackTitle: 'Some lookup labels are unavailable',
+        fallbackMessage:
+          'Some ledger labels (products, locations, or employees) could not be loaded.',
+      })
+    : null;
+  const lookupErrorMessage = lookupErrorFeedback?.message;
+  const isRetryingLookups =
+    productsQuery.isFetching ||
+    locationsQuery.isFetching ||
+    (isAdmin && employeesQuery.isFetching);
+  const listErrorFeedback = transactionsQuery.isError
+    ? queryErrorFeedback(transactionsQuery.error, {
+        fallbackTitle: 'Could not load ledger history',
+        fallbackMessage: 'Unable to load inventory ledger history.',
+      })
+    : null;
   const retryLookups = () => {
     if (productsQuery.isError) void productsQuery.refetch();
     if (locationsQuery.isError) void locationsQuery.refetch();
@@ -522,16 +536,14 @@ export function useLedgerHistoryState({
     showInitialSkeleton,
     isUpdating,
     hasLookupError,
+    lookupErrorFeedback,
     lookupErrorMessage,
-    lookupSupportRef: getServerSupportTraceId(firstLookupError),
+    lookupSupportRef: lookupErrorFeedback?.supportRef,
+    isRetryingLookups,
     retryLookups,
     retryList: () => void transactionsQuery.refetch(),
-    listErrorMessage: transactionsQuery.isError
-      ? formatApiErrorMessage(
-          transactionsQuery.error,
-          'Unable to load inventory ledger history.'
-        )
-      : undefined,
+    listErrorFeedback,
+    listErrorMessage: listErrorFeedback?.message,
     emptyTitle: hasActiveFilters
       ? 'No matching ledger transactions'
       : 'No ledger transactions',

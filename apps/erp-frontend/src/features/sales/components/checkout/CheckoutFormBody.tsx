@@ -1,31 +1,29 @@
 import type { FormEventHandler } from 'react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
 import { Alert } from '../../../../components/ui/Alert';
-import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
 import type { PosPendingAttemptRecord } from '../../../../lib/api/posSessionStorage';
 import type { SalesOrder } from '../../../../types/api';
 import {
-  quickCashAmounts,
   parsePendingCheckoutSignature,
   parseValidTwoDecimalCash,
+  quickCashAmounts,
   resolveCheckoutNote,
   type CashCheckoutFormValues,
 } from '../../schemas/checkoutSchema';
-import {
-  formatCurrencyAmount,
-  type RepricingSummary,
-} from '../../schemas/salesOrderSchema';
+import type { RepricingSummary } from '../../schemas/salesOrderSchema';
 import { CheckoutChangePreviewBox } from './CheckoutChangePreviewBox';
 import { CheckoutNoteFields } from './CheckoutNoteFields';
 import { CheckoutPendingAttemptBanner } from './CheckoutPendingAttemptBanner';
 import { CheckoutTotalsSummary } from './CheckoutTotalsSummary';
+import { QuickCashButtons } from './QuickCashButtons';
 
 export interface CheckoutBanner {
   title: string;
   supportRef?: string;
   message: string;
 }
+
 export interface CheckoutFormBodyProps {
   formId: string;
   order: SalesOrder;
@@ -58,10 +56,7 @@ export function CheckoutFormBody({
   const quickAmounts = quickCashAmounts(grandTotal, order.currency_code);
   const pendingPayload =
     pendingAttempt && parsePendingCheckoutSignature(pendingAttempt.signature);
-  const currentNote = resolveCheckoutNote({
-    note_choice: noteChoice,
-    note,
-  });
+  const currentNote = resolveCheckoutNote({ note_choice: noteChoice, note });
   const canRestorePending =
     pendingPayload &&
     (currentNote !== (pendingPayload.note ?? '') ||
@@ -81,7 +76,6 @@ export function CheckoutFormBody({
       className="flex flex-col gap-4"
     >
       <CheckoutTotalsSummary order={order} repricing={repricing} />
-
       {pendingAttempt ? (
         <CheckoutPendingAttemptBanner
           attempt={pendingAttempt}
@@ -93,7 +87,6 @@ export function CheckoutFormBody({
           onAction={onRestore}
         />
       ) : null}
-
       {errorBanner ? (
         <Alert
           variant="danger"
@@ -103,12 +96,14 @@ export function CheckoutFormBody({
           {errorBanner.message}
         </Alert>
       ) : null}
-
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2.5">
         <Input
           data-autofocus
+          required
           label="Amount Received"
           type="number"
+          inputMode="decimal"
+          suffix={order.currency_code}
           step="0.01"
           min="0.01"
           placeholder={grandTotal.toFixed(2)}
@@ -116,36 +111,19 @@ export function CheckoutFormBody({
           error={formState.errors.paid_amount?.message}
           {...register('paid_amount')}
         />
-        <div className="flex flex-wrap items-center gap-2 tabular-nums">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={isBusy}
-            onClick={() => fillAmount(grandTotal)}
-          >
-            Exact Amount (
-            {formatCurrencyAmount(grandTotal, order.currency_code)})
-          </Button>
-          {quickAmounts.map((amount) => (
-            <Button
-              key={amount}
-              variant="secondary"
-              size="sm"
-              disabled={isBusy}
-              onClick={() => fillAmount(amount)}
-            >
-              {formatCurrencyAmount(amount, order.currency_code)}
-            </Button>
-          ))}
-        </div>
+        <QuickCashButtons
+          grandTotal={grandTotal}
+          quickAmounts={quickAmounts}
+          currencyCode={order.currency_code}
+          disabled={isBusy}
+          onSelectAmount={fillAmount}
+        />
       </div>
-
       <CheckoutChangePreviewBox
         watchedPaidAmount={watchedPaidAmount}
         grandTotal={grandTotal}
         currencyCode={order.currency_code}
       />
-
       <CheckoutNoteFields
         form={form}
         noteChoice={noteChoice}

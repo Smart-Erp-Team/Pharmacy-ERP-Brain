@@ -1,4 +1,4 @@
-import { History, Plus } from 'lucide-react';
+import { History } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
@@ -7,9 +7,9 @@ import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import type { InventoryTxn } from '../../../types/api';
 import { useAdjustmentForm } from '../hooks/useAdjustmentForm';
-import { AdjustmentBarcodeScanBar } from './AdjustmentBarcodeScanBar';
+import { AdjustmentFormFooter } from './AdjustmentFormFooter';
 import { AdjustmentFormHeader } from './AdjustmentFormHeader';
-import { AdjustmentLineRow } from './AdjustmentLineRow';
+import { AdjustmentLinesSection } from './AdjustmentLinesSection';
 import { CloudAdjustmentsBanner } from './CloudAdjustmentsBanner';
 
 export interface StockAdjustmentsTabProps {
@@ -29,7 +29,7 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
       <Card>
         <CardHeader title="Adjust Stock" />
         {!form.canAccessTab ? (
-          <div className="p-4">
+          <div className="p-5">
             <Alert variant="warning" title="Access restricted">
               Adjusting stock is available to Admin and Pharmacist roles only.
             </Alert>
@@ -68,20 +68,34 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
             ) : undefined
           }
         />
-        <div className="p-4">
+        <div className="p-5">
           {form.hasLookupsError ? (
             <Alert
               variant="danger"
               supportRef={form.lookupSupportRef}
-              title="Could not load shelf locations"
+              title={
+                form.lookupsErrorFeedback?.title ??
+                'Could not load shelf locations'
+              }
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{form.lookupsErrorMessage}</span>
-                <Button variant="secondary" onClick={form.retryLookups}>
-                  Retry
-                </Button>
+                {form.lookupsErrorFeedback?.isRetryable !== false ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    isLoading={form.isRetryingLookups}
+                    onClick={form.retryLookups}
+                  >
+                    Retry
+                  </Button>
+                ) : null}
                 {form.backToAdjustments ? (
-                  <Button variant="secondary" onClick={form.backToAdjustments}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={form.backToAdjustments}
+                  >
                     Back to adjustments
                   </Button>
                 ) : null}
@@ -100,7 +114,7 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
           ) : (
             <form
               onSubmit={form.onSubmit}
-              className="flex flex-col gap-4"
+              className="flex flex-col gap-5"
               noValidate
             >
               <ErrorAlert
@@ -109,72 +123,17 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
               />
               <AdjustmentFormHeader {...form.headerProps} />
               {form.transactionType !== 'REVERSAL' ? (
-                <>
-                  {form.showScanBar ? (
-                    <AdjustmentBarcodeScanBar {...form.scanBarProps} />
-                  ) : null}
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-card-title text-text">Items</h3>
-                    <Button
-                      variant="secondary"
-                      disabled={form.isFormDisabled}
-                      leadingIcon={
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                      }
-                      onClick={form.handleAddLine}
-                    >
-                      Add line
-                    </Button>
-                  </div>
-                  {form.linesError ? (
-                    <Alert variant="danger">{form.linesError}</Alert>
-                  ) : null}
-                  <div className="flex flex-col gap-3">
-                    {form.fields.map((field, index) => (
-                      <AdjustmentLineRow
-                        key={field.id}
-                        index={index}
-                        lineErrors={form.errors.lines?.[index]}
-                        {...form.lineRowBaseProps}
-                      />
-                    ))}
-                  </div>
-                </>
+                <AdjustmentLinesSection form={form} />
               ) : null}
               {form.canWriteAdjustments ? (
-                <div className="border-border flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-                  {form.isDirty ? (
-                    <span className="text-body-sm text-warning font-medium">
-                      Unsaved changes — switching tabs or branches will discard
-                      this entry.
-                    </span>
-                  ) : (
-                    <span />
-                  )}
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      disabled={
-                        form.isSubmittingForm ||
-                        (!form.isDirty && !form.reversesTxnId)
-                      }
-                      onClick={form.resetForm}
-                    >
-                      Reset
-                    </Button>
-                    <Button
-                      type="submit"
-                      disabled={
-                        form.isSubmittingForm || form.isResolvingBarcode
-                      }
-                      isLoading={form.isSubmittingForm}
-                    >
-                      {form.transactionType === 'REVERSAL'
-                        ? 'Confirm Undo'
-                        : 'Save Stock Update'}
-                    </Button>
-                  </div>
-                </div>
+                <AdjustmentFormFooter
+                  transactionType={form.transactionType}
+                  isDirty={form.isDirty}
+                  reversesTxnId={form.reversesTxnId}
+                  isSubmittingForm={form.isSubmittingForm}
+                  isResolvingBarcode={form.isResolvingBarcode}
+                  onReset={form.resetForm}
+                />
               ) : null}
             </form>
           )}

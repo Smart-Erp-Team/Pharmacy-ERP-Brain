@@ -86,8 +86,9 @@ export function AdjustmentBarcodeScanBar({
             <Button
               type="button"
               variant="ghost"
+              size="icon"
               aria-label="Dismiss scan status"
-              className="min-h-7 px-2"
+              title="Dismiss scan status"
               onClick={onDismissFeedback}
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />

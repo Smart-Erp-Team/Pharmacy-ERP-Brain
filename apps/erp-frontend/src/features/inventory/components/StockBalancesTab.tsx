@@ -1,36 +1,33 @@
 import { useCallback } from 'react';
-import { Alert } from '../../../components/ui/Alert';
-import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Pagination } from '../../../components/ui/Pagination';
-import {
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../../../components/ui/Table';
-import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { TableCardFooter } from '../../../components/ui/TableCardFooter';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
+import { AiStockRiskStrip, ReorderProposalModal } from '../../ai';
 import { useStockBalancesState } from '../hooks/useInventoryBranchState';
+import { useStockBalancesAi } from '../hooks/useStockBalancesAi';
 import { InventoryTabLoadingState } from './InventoryTabLoadingState';
 import { StockAlertSummaryBar } from './StockAlertSummaryBar';
-import { StockBalanceProductRow } from './StockBalanceProductRow';
 import { StockBalancesFilterBar } from './StockBalancesFilterBar';
+import { StockBalancesTableSection } from './StockBalancesTableSection';
 
 export interface StockBalancesTabProps {
   branchId: string;
+  branchName?: string;
   isBranchesLoading?: boolean;
+  productsPath?: string;
 }
 
 export function StockBalancesTab({
   branchId,
+  branchName,
   isBranchesLoading = false,
+  productsPath,
 }: StockBalancesTabProps) {
   const state = useStockBalancesState(branchId);
+  const ai = useStockBalancesAi(branchId, state.groupedProducts);
   const handleBarcodeScan = useCallback(
     (code: string) => {
       state.setSearch(extractBarcodeSearchTerm(code) || code.trim());
@@ -71,103 +68,55 @@ export function StockBalancesTab({
         title="Stock & Batches"
         description="Grouped by medicine. Expand any row to see batches ordered earliest expiry first."
       />
-      <div className="flex flex-col gap-4 p-4">
-        <StockBalancesFilterBar
-          search={state.search}
-          onSearchChange={state.setSearch}
-          stockStatus={state.stockStatus}
-          onStockStatusChange={state.setStockStatus}
-          locationId={state.locationId}
-          locationOptions={state.locationOptions}
-          onLocationChange={state.setLocationId}
-          hasFilters={state.hasFilters}
-          onClearFilters={state.clearFilters}
-        />
-
-        <StockAlertSummaryBar
-          branchId={branchId}
-          activeStatus={state.stockStatus}
-          onSelectStatus={state.setStockStatus}
-        />
-
-        {state.hasLookupError ? (
-          <Alert
-            variant="warning"
-            supportRef={state.lookupSupportRef}
-            title="Some lookup details are unavailable"
-          >
-            Balances are available. {state.lookupErrorMessage}{' '}
-            <Button variant="secondary" onClick={state.retry}>
-              Retry
-            </Button>
-          </Alert>
-        ) : null}
-        {state.isLoading ? (
-          <InventoryTabLoadingState
-            showSkeleton={state.showInitialSkeleton}
-            label="Loading stock balances"
+      <StockBalancesFilterBar
+        search={state.search}
+        onSearchChange={state.setSearch}
+        stockStatus={state.stockStatus}
+        onStockStatusChange={state.setStockStatus}
+        locationId={state.locationId}
+        locationOptions={state.locationOptions}
+        onLocationChange={state.setLocationId}
+        hasFilters={state.hasFilters}
+        onClearFilters={state.clearFilters}
+        secondaryRow={
+          <StockAlertSummaryBar
+            branchId={branchId}
+            activeStatus={state.stockStatus}
+            onSelectStatus={state.setStockStatus}
           />
-        ) : state.isError ? (
-          <ErrorAlert
-            title="Could not load stock balances"
-            error={
-              state.errorMessage
-                ? { message: state.errorMessage, supportRef: state.supportRef }
-                : null
-            }
-            onRetry={state.retry}
+        }
+      />
+
+      {ai.canReadInsights && ai.alerts.length > 0 ? (
+        <div className="border-border border-b px-4 py-3">
+          <AiStockRiskStrip
+            insights={ai.alerts}
+            productNameMap={ai.productNameMap}
+            canApprove={ai.canApproveProposals}
+            onReviewRecommendation={ai.openReview}
           />
-        ) : (
-          <UpdatingSurface
-            isUpdating={state.isUpdating}
-            className="flex flex-col gap-4"
-          >
-            {state.groupedProducts.length === 0 ? (
-              <EmptyState
-                title="No matching stock balances"
-                description={
-                  state.hasFilters
-                    ? 'Try adjusting or clearing your search and filter criteria.'
-                    : 'No stock balances are recorded in this branch yet.'
-                }
-                action={
-                  state.hasFilters ? (
-                    <Button variant="secondary" onClick={state.clearFilters}>
-                      Clear filters
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Medicine</TableHead>
-                    <TableHead numeric>On-hand</TableHead>
-                    <TableHead numeric>Available</TableHead>
-                    <TableHead numeric>Avg cost</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {state.groupedProducts.map(([productId, group]) => (
-                    <StockBalanceProductRow
-                      key={productId}
-                      productId={productId}
-                      items={group.items}
-                      stockStatus={state.stockStatus}
-                      expanded={state.expandedIds.includes(productId)}
-                      onToggleExpand={() => state.toggleExpand(productId)}
-                    />
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-            {state.showPagination ? (
-              <Pagination {...state.paginationProps} />
-            ) : null}
-          </UpdatingSurface>
-        )}
-      </div>
+        </div>
+      ) : null}
+
+      <StockBalancesTableSection
+        state={state}
+        ai={ai}
+        productsPath={productsPath}
+      />
+
+      {!state.isLoading && !state.isError && state.showPagination ? (
+        <TableCardFooter>
+          <Pagination {...state.paginationProps} />
+        </TableCardFooter>
+      ) : null}
+
+      <ReorderProposalModal
+        open={ai.reviewRecommendation !== null}
+        onClose={ai.closeReview}
+        recommendation={ai.reviewRecommendation}
+        branchLabel={branchName}
+        productsPath={productsPath}
+      />
     </Card>
   );
 }

@@ -6,8 +6,10 @@
 # Stage 2 (x-stage: 2): 28 active Stage 2 core endpoints (17 erp-pos/identity, 8 sync, 3 canonical)
 #   + 4 BranchLocal self-enrollment & node control endpoints (x-surface: local-node).
 # Stage 3 (x-stage: 3): 31 active Stage 3 Purchasing & Canonical Purchasing endpoints
-#   (28 purchasing + 3 canonical) and 57 Stage 3 schemas (225 total schemas).
-# Total: 111 live endpoints.
+#   (28 purchasing + 3 canonical) and 57 Stage 3 schemas.
+# Sync Hardening (x-stage: 2): 4 new endpoints (3 sync + 1 local-node) and 8 schemas
+#   for runtime credential refresh, status lookup, causal park-and-bypass, and reauthorize.
+# Total: 115 live endpoints (111 baseline + 4 Sync Hardening), 246 total schemas.
 #
 # Authoritative rules:
 #   - Strict snake_case JSON properties and query parameters everywhere.
@@ -892,6 +894,8 @@ paths:
     post:
       tags:
       - Branches
+      summary: Redeem a single-use branch enrollment token
+      description: Cloud-only anonymous redemption returning the encrypted runtime credential, initial_sync_cursor, issued_at, and configurable credential_expiry (default 30 days, clamped 1h..365d).
       requestBody:
         content:
           application/json:
@@ -6320,8 +6324,8 @@ paths:
     post:
       tags:
       - Sync
-      summary: Retry a head-of-line conflicted sync operation
-      description: Cloud-only authorized retry for a CONFLICT SYNC_INBOX entry at last_applied_sequence + 1. Reprocesses the exact immutable stored payload without alteration while preserving the first terminal result_code. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
+      summary: Retry a head-of-line conflicted or parked sync operation
+      description: Cloud-only authorized retry for a CONFLICT SYNC_INBOX entry at last_applied_sequence + 1 or a PARKED entry with out-of-order causal dependency protection. Reprocesses the exact immutable stored payload without alteration while preserving the first terminal result_code; deterministic failures on PARKED restore PARKED. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
       parameters:
       - name: operationId
         in: path
@@ -6356,6 +6360,301 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/SyncOperationResultDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: sync
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+  /api/v1/sync/credential/refresh:
+    post:
+      tags:
+      - Sync
+      summary: Refresh an active enrolled branch runtime credential
+      description: Cloud-only backend-to-backend sliding refresh authenticated strictly by the current active X-Branch-Enrollment-Token (rejects previous grace credentials and Bearer JWTs).
+      parameters:
+      - name: X-Branch-Enrollment-Token
+        in: header
+        description: Required enrolled branch runtime credential issued by POST /api/v1/branch-enrollment. Authenticates the calling BranchLocal node and binds the request to its enrolled organization and branch.
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via the Idempotency-Key HTTP header.
+        required: true
+        schema:
+          maxLength: 100
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/RefreshBranchCredentialResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshBranchCredentialResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/RefreshBranchCredentialResponse'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      security: []
+      x-stage: 2
+      x-surface: sync
+      x-runtime: Cloud
+      x-roles: []
+  /api/v1/sync/operations/status:
+    get:
+      tags:
+      - Sync
+      summary: Look up authoritative Cloud statuses for branch sync operations
+      description: Cloud-only backend-to-backend status lookup for up to 100 operation IDs belonging to the authenticated enrolled branch. Accepts current or previous grace X-Branch-Enrollment-Token; rejects Bearer JWTs.
+      parameters:
+      - name: X-Branch-Enrollment-Token
+        in: header
+        description: Required enrolled branch runtime credential issued by POST /api/v1/branch-enrollment. Authenticates the calling BranchLocal node and binds the request to its enrolled organization and branch.
+        required: true
+        schema:
+          type: string
+      - name: branch_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: operation_ids
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SyncOperationsStatusResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncOperationsStatusResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SyncOperationsStatusResponse'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      security: []
+      x-stage: 2
+      x-surface: sync
+      x-runtime: Cloud
+      x-roles: []
+  /api/v1/sync/operations/{operationId}/park:
+    post:
+      tags:
+      - Sync
+      summary: Park a head-of-line conflicted or failed sync operation
+      description: Cloud-only causal park-and-bypass transition for a head-of-line CONFLICT or FAILED SYNC_INBOX operation without mutating branch_sequence or immutable result_code and without creating a reconciliation row. Opaque payloads require allow_opaque_park=true. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
+      parameters:
+      - name: operationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ParkSyncOperationRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ParkSyncOperationRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ParkSyncOperationRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SyncParkOperationResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncParkOperationResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SyncParkOperationResponse'
         '400':
           description: Bad Request
           content:
@@ -6972,7 +7271,7 @@ paths:
       tags:
       - LocalNode
       summary: Get BranchLocal node enrollment and outbox status
-      description: BranchLocal-only anonymous status probe returning live enrollment state, bound organization/branch metadata, Cloud URL, last bootstrap timestamp, and pending SYNC_OUTBOX count. Returns 404 NOT_FOUND on Cloud.
+      description: BranchLocal-only anonymous status probe returning live enrollment state, bound organization/branch metadata, Cloud URL, last bootstrap timestamp, pending/parked SYNC_OUTBOX counts, credential_expires_at, auth_failed, last_sync_error_code, last_sync_error_message, and conflict_halted. Returns 404 NOT_FOUND on Cloud.
       responses:
         '200':
           description: OK
@@ -6998,6 +7297,7 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      security: []
       x-stage: 2
       x-surface: local-node
       x-runtime: BranchLocal
@@ -7007,7 +7307,7 @@ paths:
       tags:
       - LocalNode
       summary: Self-enroll BranchLocal node and run initial Cloud bootstrap
-      description: BranchLocal-only anonymous activation endpoint that redeems a one-time Cloud enrollment token, persists the DataProtection-encrypted runtime credential, refreshes RuntimeModeProvider in memory, applies the branch initial bootstrap snapshot, and starts background sync immediately. Returns 404 NOT_FOUND on Cloud.
+      description: BranchLocal-only anonymous activation endpoint that redeems a one-time Cloud enrollment token, persists the DataProtection-encrypted runtime credential, refreshes RuntimeModeProvider in memory, applies the branch initial bootstrap snapshot, and starts background sync immediately. Rejects with 409 CONFLICT when already enrolled or when local DB contains ORGANIZATION, BRANCH, or SYNC_OUTBOX rows. Returns 404 NOT_FOUND on Cloud.
       requestBody:
         content:
           application/json:
@@ -7107,16 +7407,127 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      security: []
       x-stage: 2
       x-surface: local-node
       x-runtime: BranchLocal
       x-roles: []
+  /api/v1/local-node/reauthorize:
+    post:
+      tags:
+      - LocalNode
+      summary: Re-authorize an enrolled BranchLocal node for the same branch
+      description: BranchLocal-only AdminOnly endpoint that replaces the encrypted runtime credential in place using a single-use Cloud enrollment token for the same organization and branch, preserves local data and pending SYNC_OUTBOX rows, skips bootstrap, clears auth_failed, and wakes sync immediately. Rejects static enrollment nodes and cross-branch tokens with 409 CONFLICT, and mismatched cloud_base_url with 422 VALIDATION_ERROR. Returns 404 NOT_FOUND on Cloud.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ReauthorizeLocalNodeRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ReauthorizeLocalNodeRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ReauthorizeLocalNodeRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ReauthorizeLocalNodeResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReauthorizeLocalNodeResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ReauthorizeLocalNodeResponse'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: local-node
+      x-runtime: BranchLocal
+      x-roles:
+      - Admin
   /api/v1/local-node/sync-now:
     post:
       tags:
       - LocalNode
       summary: Trigger immediate BranchLocal synchronization cycle
-      description: BranchLocal-only operator endpoint (Admin or Pharmacist) that executes one immediate push/pull sync cycle and returns the cycle outcome plus remaining pending outbox count. Returns 404 NOT_FOUND on Cloud.
+      description: BranchLocal-only operator endpoint (Admin or Pharmacist) that executes one immediate push/pull sync cycle and returns the cycle outcome including pending_outbox_count, parked_outbox_count, auth_failed, last_sync_error_code, and last_sync_error_message. Returns 404 NOT_FOUND on Cloud.
       responses:
         '200':
           description: OK
@@ -7189,7 +7600,7 @@ paths:
       tags:
       - LocalNode
       summary: Decommission and reset BranchLocal node (Admin-only)
-      description: Admin-authorized BranchLocal decommission endpoint that drains pending SYNC_OUTBOX operations to Cloud, blocks with 409 CONFLICT if unsynced operations remain, purges all local branch tables, and deletes the persisted node state file. Returns 404 NOT_FOUND on Cloud.
+      description: Admin-authorized BranchLocal decommission endpoint that drains pending SYNC_OUTBOX operations to Cloud, blocks with 409 CONFLICT with diagnostics distinguishing auth_failed, parked_outbox_count > 0, conflict_halted, and had_transient_failure if unsynced/parked operations remain, purges all local branch tables, and deletes the persisted node state file. Returns 404 NOT_FOUND on Cloud.
       responses:
         '200':
           description: OK
@@ -10605,8 +11016,8 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
-      summary: List conflicting, discarded, or failed sync operations
-      description: Cloud-only paged listing of SYNC_INBOX conflict/discarded/failed operations with head-of-line flags, safe document summaries, reconciliation state, and latest audit error metadata. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
+      summary: List conflicting, parked, discarded, or failed sync operations
+      description: Cloud-only paged listing of SYNC_INBOX conflict/parked/discarded/failed operations (status filter supports PARKED standalone and in ALL) with head-of-line flags, safe document summaries, reconciliation state, and latest audit error metadata. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
       x-stage: 2
       x-surface: sync
       x-runtime: Cloud
@@ -10722,8 +11133,8 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
-      summary: Discard/quarantine a head-of-line conflicted sync operation
-      description: Cloud-only safe quarantine transitioning a CONFLICT head-of-line SYNC_INBOX record to DISCARDED without deletion or altering immutable result_code=CONFLICT, advancing the branch cursor atomically, and creating a SYNC_CONFLICT_RECONCILIATION audit record. Policy SyncAdminOnly.
+      summary: Discard/quarantine a conflicted, failed, or parked sync operation
+      description: Cloud-only safe quarantine transitioning a CONFLICT, FAILED, or PARKED SYNC_INBOX record to DISCARDED without deletion or altering immutable result_code, advancing the branch cursor by +1 only for head-of-line CONFLICT/FAILED (never for PARKED), and creating a SYNC_CONFLICT_RECONCILIATION audit record. Policy SyncAdminOnly.
       x-stage: 2
       x-surface: sync
       x-runtime: Cloud
@@ -12488,6 +12899,28 @@ components:
         credential_expiry:
           type: string
           format: date-time
+        issued_at:
+          type: string
+          format: date-time
+          nullable: true
+      additionalProperties: false
+    RefreshBranchCredentialResponse:
+      type: object
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        runtime_credential:
+          type: string
+        issued_at:
+          type: string
+          format: date-time
+        credential_expires_at:
+          type: string
+          format: date-time
       additionalProperties: false
     RefreshTokenRequest:
       required:
@@ -12956,6 +13389,7 @@ components:
       - CONFLICT
       - FAILED
       - DISCARDED
+      - PARKED
       type: string
     SalesOrderLineRequest:
       required:
@@ -15607,6 +16041,23 @@ components:
         pending_outbox_count:
           type: integer
           format: int32
+        credential_expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        auth_failed:
+          type: boolean
+        last_sync_error_code:
+          type: string
+          nullable: true
+        last_sync_error_message:
+          type: string
+          nullable: true
+        parked_outbox_count:
+          type: integer
+          format: int32
+        conflict_halted:
+          type: boolean
       additionalProperties: false
     LocalNodeSyncNowResponse:
       type: object
@@ -15628,6 +16079,55 @@ components:
         pending_outbox_count:
           type: integer
           format: int32
+        auth_failed:
+          type: boolean
+        last_sync_error_code:
+          type: string
+          nullable: true
+        last_sync_error_message:
+          type: string
+          nullable: true
+        parked_outbox_count:
+          type: integer
+          format: int32
+      additionalProperties: false
+    ReauthorizeLocalNodeRequest:
+      required:
+      - token
+      type: object
+      properties:
+        token:
+          minLength: 1
+          type: string
+        cloud_base_url:
+          type: string
+          nullable: true
+      additionalProperties: false
+    ReauthorizeLocalNodeResponse:
+      type: object
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        branch_code:
+          type: string
+          nullable: true
+        branch_name:
+          type: string
+          nullable: true
+        cloud_base_url:
+          type: string
+        issued_at:
+          type: string
+          format: date-time
+        credential_expires_at:
+          type: string
+          format: date-time
+        auth_cleared:
+          type: boolean
       additionalProperties: false
     ApprovePurchaseOrderRequest:
       type: object
@@ -17416,6 +17916,7 @@ components:
       - CONFLICT
       - FAILED
       - DISCARDED
+      - PARKED
       type: string
     SyncReconciliationStatus:
       enum:
@@ -17429,7 +17930,91 @@ components:
       - DISCARDED
       - FAILED
       - ALL
+      - PARKED
       type: string
+    SyncOperationStatusLookupOutcome:
+      enum:
+      - APPLIED
+      - DISCARDED
+      - PARKED
+      - CONFLICT
+      - FAILED
+      - NOT_FOUND
+      type: string
+    SyncOperationStatusItemDto:
+      type: object
+      properties:
+        operation_id:
+          type: string
+          format: uuid
+        branch_sequence:
+          type: integer
+          format: int64
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SyncOperationStatusLookupOutcome'
+      additionalProperties: false
+    SyncOperationsStatusResponse:
+      type: object
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        operations:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncOperationStatusItemDto'
+      additionalProperties: false
+    ParkSyncOperationRequest:
+      required:
+      - reason
+      type: object
+      properties:
+        reason:
+          maxLength: 500
+          minLength: 3
+          type: string
+        allow_opaque_park:
+          type: boolean
+      additionalProperties: false
+    SyncParkOperationResponse:
+      type: object
+      properties:
+        operation_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        branch_sequence:
+          type: integer
+          format: int64
+        processing_status:
+          allOf:
+          - $ref: '#/components/schemas/SyncProcessingStatus'
+        result_code:
+          allOf:
+          - $ref: '#/components/schemas/SyncResultCode'
+          nullable: true
+        new_last_applied_sequence:
+          type: integer
+          format: int64
+        parked_at:
+          type: string
+          format: date-time
+        auto_parked:
+          type: boolean
+        is_dependency_opaque:
+          type: boolean
+        dependency_keys:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
     SyncOperationReconciliationState:
       enum:
       - NONE

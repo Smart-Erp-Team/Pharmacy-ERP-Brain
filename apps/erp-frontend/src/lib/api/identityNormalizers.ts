@@ -164,6 +164,9 @@ export function normalizeRedeemEnrollment(
     runtime_credential: requireString(raw, 'runtime_credential', endpoint),
     initial_sync_cursor: requireInteger(raw, 'initial_sync_cursor', endpoint),
     credential_expiry: requireString(raw, 'credential_expiry', endpoint),
+    issued_at: requireNullableString(raw, 'issued_at', endpoint, {
+      allowUndefined: true,
+    }),
   };
 }
 

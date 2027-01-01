@@ -1,3 +1,5 @@
+import { formatIsoDate } from '../../../lib/dateUtils';
+import { formatQuantity } from '../../../lib/formatCurrencyAmount';
 import type {
   AdjustmentsTxnType,
   InventoryLocation,
@@ -12,7 +14,13 @@ export function buildLotOptionKey(
 }
 
 export function formatLotOptionLabel(lot: StockBalance): string {
-  return `${lot.batch_number} · ${lot.location_code} · Exp: ${lot.expires_on ?? 'NON-LOT'} · On-hand: ${lot.on_hand_qty_base}`;
+  const isNonLot = lot.batch_number.trim().toUpperCase() === 'NON-LOT';
+  const batchLabel = isNonLot ? 'No batch' : lot.batch_number;
+  const expLabel =
+    !isNonLot && lot.expires_on
+      ? formatIsoDate(lot.expires_on, 'No expiry')
+      : 'No expiry';
+  return `${batchLabel} · ${lot.location_code} · Exp: ${expLabel} · On-hand: ${formatQuantity(lot.on_hand_qty_base)}`;
 }
 
 export function roundTo4Decimals(value: number): number {

@@ -24,13 +24,13 @@ export function PageHeading({
 }: PageHeadingProps) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1">
         {eyebrow ? (
-          <span className="text-caption text-text-muted font-semibold tracking-wide uppercase">
+          <span className="text-caption text-text-muted font-medium">
             {eyebrow}
           </span>
         ) : null}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-display text-text [overflow-wrap:anywhere]">
             {title}
           </h1>
@@ -38,13 +38,15 @@ export function PageHeading({
           {status}
         </div>
         {description ? (
-          <p className="text-body text-text-secondary max-w-2xl">
+          <p className="text-body-sm text-text-secondary max-w-2xl">
             {description}
           </p>
         ) : null}
       </div>
       {actions ? (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {actions}
+        </div>
       ) : null}
     </div>
   );

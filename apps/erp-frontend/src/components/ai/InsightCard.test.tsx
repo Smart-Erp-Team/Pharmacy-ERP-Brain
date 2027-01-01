@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, afterEach } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import { formatLocalTimestamp } from '../../lib/dateUtils';
 import { InsightCard, type InsightSeverity } from './InsightCard';
 
 afterEach(() => {
@@ -175,6 +176,9 @@ describe('InsightCard', () => {
     });
     expect(timeElement.getAttribute('dateTime')).toBe(
       '2026-12-02T10:30:00.000Z'
+    );
+    expect(timeElement.textContent).toBe(
+      formatLocalTimestamp('2026-12-02T10:30:00Z')
     );
   });
 

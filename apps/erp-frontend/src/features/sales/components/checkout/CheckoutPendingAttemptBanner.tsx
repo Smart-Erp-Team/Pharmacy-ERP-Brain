@@ -39,8 +39,8 @@ export function CheckoutPendingAttemptBanner({
               )
             </>
           ) : null}{' '}
-          may still be processing. Click Retry Payment to safely finish it
-          without charging twice.
+          may still be processing. Click Complete Cash Checkout to safely finish
+          it without charging twice.
         </p>
         {onAction && actionLabel ? (
           <div>

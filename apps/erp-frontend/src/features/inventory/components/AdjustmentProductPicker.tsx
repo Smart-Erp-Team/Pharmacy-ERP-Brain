@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { Search, X } from 'lucide-react';
-import { Button } from '../../../components/ui/Button';
+import { Search } from 'lucide-react';
 import { Input } from '../../../components/ui/Input';
 import {
   DEFAULT_DEBOUNCE_DELAY_MS,
   useDebouncedValue,
 } from '../../../hooks/useDebouncedValue';
 import { useProductsQuery, type Product } from '../../products';
+import { AdjustmentProductPickerListbox } from './AdjustmentProductPickerListbox';
+import { AdjustmentSelectedMedicine } from './AdjustmentSelectedMedicine';
 
 export interface AdjustmentProductPickerProps {
   readonly selectedProduct: Product | undefined;
@@ -15,10 +16,6 @@ export interface AdjustmentProductPickerProps {
   readonly onSelectProduct: (product: Product | null) => void;
 }
 
-/**
- * Per-line searchable medicine picker backed by debounced `useProductsQuery`.
- * Shows inline loading/error states so searching on line 2 never wipes line 1.
- */
 export function AdjustmentProductPicker({
   selectedProduct,
   disabled,
@@ -32,7 +29,6 @@ export function AdjustmentProductPicker({
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const debouncedSearch = useDebouncedValue(search, DEFAULT_DEBOUNCE_DELAY_MS);
-
   const productsQuery = useProductsQuery(
     {
       search: debouncedSearch.trim() || undefined,
@@ -42,13 +38,10 @@ export function AdjustmentProductPicker({
     },
     { enabled: !disabled && isOpen }
   );
-
   const items = productsQuery.data?.items ?? [];
 
   useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
+    if (!isOpen) return;
     const handleOutsideClick = (event: MouseEvent) => {
       if (
         containerRef.current &&
@@ -75,9 +68,7 @@ export function AdjustmentProductPicker({
       return;
     }
     if (!isOpen || items.length === 0) {
-      if (event.key === 'ArrowDown') {
-        setIsOpen(true);
-      }
+      if (event.key === 'ArrowDown') setIsOpen(true);
       return;
     }
     if (event.key === 'ArrowDown') {
@@ -86,57 +77,30 @@ export function AdjustmentProductPicker({
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       setHighlightedIndex((prev) => (prev - 1 + items.length) % items.length);
-    } else if (event.key === 'Enter') {
-      const candidate = items[highlightedIndex];
-      if (candidate) {
-        event.preventDefault();
-        selectItem(candidate);
-      }
+    } else if (event.key === 'Enter' && items[highlightedIndex]) {
+      event.preventDefault();
+      selectItem(items[highlightedIndex]);
     }
   };
 
   if (selectedProduct && !isOpen) {
     return (
-      <div className="flex flex-col gap-1.5">
-        <span className="text-body text-text font-semibold">Medicine</span>
-        <div
-          className={`bg-surface flex min-h-9 items-center justify-between gap-2 rounded-sm border px-3 py-1.5 ${error ? 'border-danger' : 'border-border-strong'}`}
-        >
-          <div className="min-w-0 truncate">
-            <span className="text-body text-text font-medium">
-              {selectedProduct.name}
-            </span>{' '}
-            <span className="text-caption text-text-muted font-mono">
-              ({selectedProduct.sku})
-            </span>
-          </div>
-          {!disabled ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              aria-label="Clear medicine"
-              onClick={() => {
-                onSelectProduct(null);
-                setIsOpen(true);
-              }}
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-          ) : null}
-        </div>
-        {error ? (
-          <p role="alert" className="text-body-sm text-danger font-medium">
-            {error}
-          </p>
-        ) : null}
-      </div>
+      <AdjustmentSelectedMedicine
+        product={selectedProduct}
+        disabled={disabled}
+        error={error}
+        onClear={() => {
+          onSelectProduct(null);
+          setIsOpen(true);
+        }}
+      />
     );
   }
 
   return (
     <div ref={containerRef} className="relative flex flex-col gap-1.5">
       <Input
+        required
         id={inputId}
         role="combobox"
         aria-expanded={isOpen}
@@ -157,59 +121,19 @@ export function AdjustmentProductPicker({
         }}
         onKeyDown={handleKeyDown}
       />
-
       {isOpen && !disabled ? (
-        <div
-          id={listboxId}
-          role="listbox"
-          aria-label="Matching medicines"
-          className="border-border bg-surface absolute top-full right-0 left-0 z-20 mt-1 max-h-60 overflow-y-auto rounded-md border p-1 shadow-md"
-        >
-          {productsQuery.isLoading || productsQuery.isFetching ? (
-            <div className="text-body-sm text-text-muted px-3 py-2">
-              Searching medicines...
-            </div>
-          ) : productsQuery.isError ? (
-            <div className="flex items-center justify-between gap-2 px-3 py-2">
-              <span className="text-body-sm text-danger">
-                Could not load medicines.
-              </span>
-              <Button
-                type="button"
-                variant="secondary"
-                size="xs"
-                onClick={() => void productsQuery.refetch()}
-              >
-                Retry
-              </Button>
-            </div>
-          ) : items.length === 0 ? (
-            <div className="text-body-sm text-text-muted px-3 py-2">
-              No matching medicines found.
-            </div>
-          ) : (
-            items.map((product, idx) => (
-              <button
-                key={product.product_id}
-                type="button"
-                role="option"
-                aria-selected={idx === highlightedIndex}
-                onMouseEnter={() => setHighlightedIndex(idx)}
-                onClick={() => selectItem(product)}
-                className={`text-body flex w-full cursor-pointer items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-left transition-colors ${
-                  idx === highlightedIndex
-                    ? 'bg-primary-soft text-text'
-                    : 'text-text hover:bg-background'
-                }`}
-              >
-                <span className="truncate font-medium">{product.name}</span>
-                <span className="text-caption text-text-muted shrink-0 font-mono">
-                  {product.sku}
-                </span>
-              </button>
-            ))
-          )}
-        </div>
+        <AdjustmentProductPickerListbox
+          listboxId={listboxId}
+          items={items}
+          isLoading={productsQuery.isLoading}
+          isError={productsQuery.isError}
+          error={productsQuery.error}
+          isFetching={productsQuery.isFetching}
+          highlightedIndex={highlightedIndex}
+          onHighlight={setHighlightedIndex}
+          onSelect={selectItem}
+          onRetry={() => void productsQuery.refetch()}
+        />
       ) : null}
     </div>
   );

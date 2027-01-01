@@ -408,7 +408,7 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
         await user.click(input);
         await user.paste(']q3' + body);
         await user.keyboard('{Enter}');
-        const badge = await screen.findByText(/Exp 2026-12-/);
+        const badge = await screen.findByText(/Exp \d{2} Dec 2026/);
         expect(codes).toEqual([']Q3' + body]);
         expect(badge.textContent?.includes('Expired pack')).toBe(expired);
         await user.paste(']e0' + body.replace(expiry, '271201'));
@@ -423,7 +423,9 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
           ']E0' + body.replace(expiry, '271201'),
         ]);
         expect(
-          screen.getByText(/Exp 2026-12-/).textContent?.includes('Expired pack')
+          screen
+            .getByText(/Exp \d{2} Dec 2026/)
+            .textContent?.includes('Expired pack')
         ).toBe(expired);
       } finally {
         vi.useRealTimers();
@@ -454,7 +456,7 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
       />
     );
     expect(screen.getByText('No sellable units available')).toBeTruthy();
-    expect(screen.getByText(/Expired pack.*Exp 2020-01-01/)).toBeTruthy();
+    expect(screen.getByText(/Expired pack.*Exp 01 Jan 2020/)).toBeTruthy();
   });
 
   it('keeps a fast text query in the focused catalog field out of the scanner', async () => {

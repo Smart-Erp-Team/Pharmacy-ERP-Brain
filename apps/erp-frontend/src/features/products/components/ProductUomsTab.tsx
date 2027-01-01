@@ -1,7 +1,4 @@
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
@@ -50,7 +47,7 @@ export function ProductUomsTab({
       leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
       onClick={openCreateModal}
     >
-      Add UOM
+      Add unit
     </Button>
   );
 
@@ -62,25 +59,23 @@ export function ProductUomsTab({
         action={canWrite ? addBtn : undefined}
       />
       {!canWrite && (
-        <div className="border-border border-b px-4 py-3">
+        <div className="border-border border-b px-5 py-3">
           <Alert variant="info">
             {runtime === 'BranchLocal'
-              ? 'UOM changes require the Cloud deployment'
-              : 'Read-only access — UOM changes require Admin or Pharmacist inventory write access on Cloud.'}
+              ? 'Unit changes can only be made from Central Office.'
+              : 'Read-only access — unit changes require Admin or Pharmacist inventory write access at Central Office.'}
           </Alert>
         </div>
       )}
       {uomsQuery.isError ? (
-        <div className="p-4">
+        <div className="p-5">
           <ErrorAlert
             title="Could not load units of measure"
-            error={{
-              message: formatApiErrorMessage(
-                uomsQuery.error,
-                'Unable to load units of measure.'
-              ),
-              supportRef: getServerSupportTraceId(uomsQuery.error),
-            }}
+            error={queryErrorFeedback(uomsQuery.error, {
+              fallbackTitle: 'Could not load units of measure',
+              fallbackMessage: 'Unable to load units of measure.',
+              notFoundTitle: 'Product not found',
+            })}
             isRetrying={uomsQuery.isFetching}
             onRetry={() => void uomsQuery.refetch()}
           />
@@ -100,7 +95,17 @@ export function ProductUomsTab({
         <EmptyState
           title="No units of measure found"
           description="Add a unit of measure to configure conversions and sale pricing."
-          action={canWrite ? addBtn : undefined}
+          action={
+            canWrite ? (
+              <Button
+                variant="secondary"
+                leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                onClick={openCreateModal}
+              >
+                Add unit
+              </Button>
+            ) : undefined
+          }
         />
       ) : (
         <Table>

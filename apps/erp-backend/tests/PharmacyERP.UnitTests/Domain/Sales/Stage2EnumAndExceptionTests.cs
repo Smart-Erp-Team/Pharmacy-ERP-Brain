@@ -93,7 +93,8 @@ public sealed class Stage2EnumAndExceptionTests
             ("APPLIED", 2),
             ("CONFLICT", 3),
             ("FAILED", 4),
-            ("DISCARDED", 5));
+            ("DISCARDED", 5),
+            ("PARKED", 6));
     }
 
     [Fact]
@@ -113,7 +114,8 @@ public sealed class Stage2EnumAndExceptionTests
             ("ALREADY_APPLIED", 2),
             ("CONFLICT", 3),
             ("FAILED", 4),
-            ("DISCARDED", 5));
+            ("DISCARDED", 5),
+            ("PARKED", 6));
     }
 
     [Fact]

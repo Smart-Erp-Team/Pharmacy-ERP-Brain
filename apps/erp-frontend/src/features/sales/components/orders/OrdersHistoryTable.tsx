@@ -1,4 +1,5 @@
 import { Pagination } from '../../../../components/ui/Pagination';
+import { TableCardFooter } from '../../../../components/ui/TableCardFooter';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import {
   Table,
@@ -49,7 +50,6 @@ export function OrdersHistoryTable({
               <TableHead numeric>Lines</TableHead>
               <TableHead>Created</TableHead>
               <TableHead numeric>Est. Grand Total</TableHead>
-              <TableHead numeric>Action</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -67,7 +67,7 @@ export function OrdersHistoryTable({
           </TableBody>
         </Table>
       </UpdatingSurface>
-      <div className="border-border border-t px-4 py-3">
+      <TableCardFooter>
         <Pagination
           page={page}
           pageSize={pageSize}
@@ -76,7 +76,7 @@ export function OrdersHistoryTable({
           isDisabled={isPaginationDisabled}
           onPageChange={onPageChange}
         />
-      </div>
+      </TableCardFooter>
     </>
   );
 }

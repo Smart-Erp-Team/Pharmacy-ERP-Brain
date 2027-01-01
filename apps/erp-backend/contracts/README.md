@@ -44,7 +44,10 @@ Configured via `new JsonStringEnumConverter(namingPolicy: null, allowIntegerValu
 | `CatalogConfigurationAction` | `"CreateProduct"`, `"UpdateProduct"`, `"AddUom"`, `"UpdateUom"`, `"DeactivateUom"` *(PascalCase)* | `CanonicalProductConfigurationRequest.action` |
 | `ErpRuntimeMode` | `"Cloud"`, `"BranchLocal"` | `CanonicalCapabilitiesDto.runtime_mode`, `CurrentUserDto.runtime_mode` |
 | `SyncOperationType` | `"COMPLETE_SALES_ORDER"`, `"POST_SALES_RETURN"`, `"POST_INVENTORY_ADJUSTMENT"`, `"RECEIVE_PURCHASE_ORDER"`, `"CANCEL_REMAINING_PURCHASE_ORDER"`, `"POST_VENDOR_RETURN"`, `"SETTLE_SALES_RETURN_REFUND"` *(all 7 operation types accepted in Stage 2 + Stage 3)* | `SyncOperationItemRequest.operation_type` |
-| `SyncDeliveryOutcome` | `"APPLIED"`, `"ALREADY_APPLIED"`, `"CONFLICT"`, `"FAILED"` | `SyncOperationResultDto.status` |
+| `SyncDeliveryOutcome` | `"APPLIED"`, `"ALREADY_APPLIED"`, `"CONFLICT"`, `"FAILED"`, `"DISCARDED"`, `"PARKED"` | `SyncOperationResultDto.status` |
+| `SyncProcessingStatus` | `"RECEIVED"`, `"APPLIED"`, `"CONFLICT"`, `"FAILED"`, `"DISCARDED"`, `"PARKED"` | `SyncConflictItemDto.processing_status`, `SyncDiscardOperationResponse.processing_status`, `SyncParkOperationResponse.processing_status` |
+| `SyncConflictStatusFilter` | `"CONFLICT"`, `"DISCARDED"`, `"FAILED"`, `"ALL"`, `"PARKED"` | `GET /sync/conflicts?status=` |
+| `SyncOperationStatusLookupOutcome` | `"APPLIED"`, `"DISCARDED"`, `"PARKED"`, `"CONFLICT"`, `"FAILED"`, `"NOT_FOUND"` | `SyncOperationStatusItemDto.status` (`GET /sync/operations/status`) |
 | `OrderChannel` | `"POS"` | `SalesOrderDto.channel`, `SalesOrderSummaryDto.channel` |
 | `PaymentMethod` | `"CASH"` | `CompleteSalesOrderRequest.method`, `SalesPaymentDto.method`, `CreateSalesReturnRequest.refund_method`, `SalesRefundDto.method`, `RecordSupplierPaymentRequest.method`, `SupplierPaymentDto.method` |
 | `SalesOrderStatus` | `"DRAFT"`, `"COMPLETED"`, `"CANCELLED"` | `CompleteSalesOrderResultDto.order_status` |
@@ -227,7 +230,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | `GET /api/v1/sales-orders*`, `GET /api/v1/sales-invoices*`, `GET /api/v1/sales-returns*` | Allowed | Allowed |
 | `POST/PUT/PATCH/DELETE /api/v1/sales-orders*`, `POST/PUT/PATCH/DELETE /api/v1/sales-returns*` | **`404 NOT_FOUND`** | Allowed |
 | `GET/POST/PUT/PATCH/DELETE /api/v1/sync/*` | Allowed | **`404 NOT_FOUND`** |
-| `GET /api/v1/local-node/status`, `POST /api/v1/local-node/activate`, `/sync-now`, `/reset` | **`404 NOT_FOUND`** | Allowed |
+| `GET /api/v1/local-node/status`, `POST /api/v1/local-node/activate`, `/reauthorize`, `/sync-now`, `/reset` | **`404 NOT_FOUND`** | Allowed |
 | `GET /api/v1/canonical/products`, `/inventory`, `/sales`, `/orders`, `/returns`, `/suppliers`, `/purchase-orders`, canonical configuration writes, `POST /api/v1/canonical/purchase-orders/drafts` | Allowed | **`404 NOT_FOUND`** |
 | `GET /api/v1/supplier-payments` and `GET /api/v1/supplier-payments/{id}` | Allowed | Allowed |
 | `POST /api/v1/supplier-payments` | Allowed | **`404 NOT_FOUND`** |
@@ -303,6 +306,9 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 50 | Sync | `POST /api/v1/sync/operations/{operationId}/retry` | `SyncAdminOnly` (`Admin` + `sync:retry`) + branch | Cloud | Head-of-line inbox | `200` `SyncOperationResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 51 | Sync | `GET /api/v1/sync/bootstrap` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | None | `200` `SyncBootstrapResponse` | `401`, `403`, `404`, `422` |
 | 52 | Sync | `GET /api/v1/sync/changes` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | None | `200` `SyncChangesResponse` | `401`, `403`, `404`, `409`, `422` |
+| 52b | Sync | `POST /api/v1/sync/credential/refresh` | `X-Branch-Enrollment-Token` header *(current active token only; rejects grace tokens & Bearer JWT)* | Cloud | Optional `Idempotency-Key` header | `200` `RefreshBranchCredentialResponse` | `401`, `404`, `409`, `422` |
+| 52c | Sync | `GET /api/v1/sync/operations/status` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | None | `200` `SyncOperationsStatusResponse` | `401`, `403`, `404`, `422` |
+| 52d | Sync | `POST /api/v1/sync/operations/{operationId}/park` | `SyncAdminOnly` (`Admin` + `sync:retry`) + branch | Cloud | Head-of-line inbox | `200` `SyncParkOperationResponse` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 53 | Sales | `POST /api/v1/sales-orders/{id}/complete` | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `CompleteSalesOrderResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 54 | Sales Returns | `POST /api/v1/sales-returns` | `SalesReturnWriteAccess` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `201` `SalesReturnDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 54b | Sales Returns | `POST /api/v1/sales-returns/{id}/refund` | `SalesReturnWriteAccess` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `SalesReturnDto` | `400`, `401`, `403`, `404`, `409`, `422` |
@@ -322,7 +328,8 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 65 | Canonical | `GET /api/v1/canonical/orders` | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) + branch | Cloud | None | `200` `PagedResult<CanonicalSalesOrderDto>` | `401`, `403`, `404`, `422` |
 | 66 | Canonical | `GET /api/v1/canonical/returns` | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) + branch | Cloud | None | `200` `PagedResult<CanonicalSaleReturnDto>` | `401`, `403`, `404`, `422` |
 | 67 | LocalNode | `GET /api/v1/local-node/status` | Public (`[AllowAnonymous]`) | **BranchLocal** | None | `200` `LocalNodeStatusDto` | `404` |
-| 68 | LocalNode | `POST /api/v1/local-node/activate` | Public (`[AllowAnonymous]`) | **BranchLocal** | None | `200` `ActivateLocalNodeResponse` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 68 | LocalNode | `POST /api/v1/local-node/activate` | Public (`[AllowAnonymous]`; rejects `409` if already enrolled or DB non-empty) | **BranchLocal** | None | `200` `ActivateLocalNodeResponse` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 68b | LocalNode | `POST /api/v1/local-node/reauthorize` | `AdminOnly` (`Admin` + enrolled branch) | **BranchLocal** | None | `200` `ReauthorizeLocalNodeResponse` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 69 | LocalNode | `POST /api/v1/local-node/sync-now` | `Admin,Pharmacist` + enrolled branch | **BranchLocal** | None | `200` `LocalNodeSyncNowResponse` | `401`, `403`, `404`, `409` |
 | 70 | LocalNode | `POST /api/v1/local-node/reset` | `AdminOnly` (`Admin` + enrolled branch) | **BranchLocal** | None | `200` `LocalNodeResetResponse` | `401`, `403`, `404`, `409` |
 | 71 | Supplier Payments | `GET /api/v1/supplier-payments` | `PurchasingReadAccess` (`Admin,Pharmacist`) + branch | Both | None | `200` `PagedResult<SupplierPaymentDto>` | `401`, `403`, `404`, `422` |

@@ -1,9 +1,8 @@
-import { KeyRound, Pencil } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
-import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
-import { Toggle } from '../../../components/ui/Toggle';
+import { formatIsoDate } from '../../../lib/dateUtils';
 import type { Employee } from '../../../types/api';
+import { EmployeeRowActionsCell } from './EmployeeRowActionsCell';
 
 export interface EmployeeTableRowProps {
   employee: Employee;
@@ -28,11 +27,9 @@ export function EmployeeTableRow({
   onCreateLogin,
   onToggleActive,
 }: EmployeeTableRowProps) {
-  const isToggleDisabled =
-    isToggling || (employee.is_active && protectionReason !== null);
   return (
     <TableRow>
-      <TableCell className="text-text font-mono font-semibold whitespace-nowrap">
+      <TableCell className="text-text font-mono font-semibold whitespace-nowrap tabular-nums">
         {employee.employee_no}
       </TableCell>
       <TableCell>
@@ -53,66 +50,42 @@ export function EmployeeTableRow({
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="text-text-secondary max-w-[160px] truncate">
+      <TableCell
+        className="text-text-secondary max-w-[160px] truncate"
+        title={employee.job_title}
+      >
         {employee.job_title}
       </TableCell>
-      <TableCell className="text-text-secondary whitespace-nowrap">
+      <TableCell
+        className="text-text-secondary max-w-[180px] truncate"
+        title={branchLabel}
+      >
         {branchLabel}
       </TableCell>
       <TableCell className="text-text-secondary whitespace-nowrap tabular-nums">
-        {employee.phone ? employee.phone : '—'}
+        {employee.phone || '—'}
       </TableCell>
-      <TableCell className="text-text-secondary whitespace-nowrap tabular-nums">
-        {employee.hired_on}
+      <TableCell
+        className="text-text-secondary whitespace-nowrap tabular-nums"
+        title={employee.hired_on}
+      >
+        {formatIsoDate(employee.hired_on, employee.hired_on)}
       </TableCell>
       <TableCell>
-        <div className="flex items-center gap-3">
-          <Badge variant={employee.is_active ? 'success' : 'neutral'} dot>
-            {employee.is_active ? 'Active' : 'Inactive'}
-          </Badge>
-          {canWrite ? (
-            <span title={protectionReason ?? undefined}>
-              <Toggle
-                hideLabel
-                size="sm"
-                label={`Toggle status for ${employee.full_name}`}
-                checked={employee.is_active}
-                disabled={isToggleDisabled}
-                onChange={(nextActive) => onToggleActive(employee, nextActive)}
-              />
-            </span>
-          ) : null}
-        </div>
+        <Badge variant={employee.is_active ? 'success' : 'neutral'} dot>
+          {employee.is_active ? 'Active' : 'Inactive'}
+        </Badge>
       </TableCell>
       {canWrite ? (
-        <TableCell>
-          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-            {onCreateLogin && employee.is_active ? (
-              hasLogin ? (
-                <span title="This employee already has a login account. Manage it in Login Accounts.">
-                  <Badge variant="neutral">Has login</Badge>
-                </span>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => onCreateLogin(employee)}
-                  leadingIcon={<KeyRound className="h-3.5 w-3.5" />}
-                >
-                  Create Login
-                </Button>
-              )
-            ) : null}
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => onEdit(employee)}
-              leadingIcon={<Pencil className="h-3.5 w-3.5" />}
-            >
-              Edit
-            </Button>
-          </div>
-        </TableCell>
+        <EmployeeRowActionsCell
+          employee={employee}
+          isToggling={isToggling}
+          protectionReason={protectionReason}
+          hasLogin={hasLogin}
+          onEdit={onEdit}
+          onCreateLogin={onCreateLogin}
+          onToggleActive={onToggleActive}
+        />
       ) : null}
     </TableRow>
   );

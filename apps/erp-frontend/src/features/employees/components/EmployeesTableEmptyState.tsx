@@ -18,7 +18,7 @@ export function EmployeesTableEmptyState({
   if (hasActiveFilters) {
     return (
       <EmptyState
-        icon={<Users className="h-5 w-5" />}
+        icon={<Users className="h-5 w-5" aria-hidden="true" />}
         title="No employees match your filters"
         description="Try clearing your search term, changing the home branch, or including inactive employees."
         action={
@@ -32,7 +32,7 @@ export function EmployeesTableEmptyState({
 
   return (
     <EmptyState
-      icon={<Users className="h-5 w-5" />}
+      icon={<Users className="h-5 w-5" aria-hidden="true" />}
       title="No employees yet"
       description={
         canWrite
@@ -41,7 +41,7 @@ export function EmployeesTableEmptyState({
       }
       action={
         canWrite ? (
-          <Button variant="primary" onClick={onAddEmployee}>
+          <Button variant="secondary" onClick={onAddEmployee}>
             Add employee
           </Button>
         ) : undefined

@@ -61,4 +61,46 @@ describe('applyChangePasswordServerErrors', () => {
     expect(banner).toContain('Password rotation is locked.');
     expect(banner).toContain('Contact your administrator for help.');
   });
+
+  it('filters technical Idempotency-Key details, ignores blank issues, and translates IDEMPOTENCY_MISMATCH and Cloud-only 404 (CSA-14)', () => {
+    const setError = vi.fn();
+
+    const protocolErr = new ApiClientError(
+      {
+        code: 'MALFORMED_REQUEST',
+        message:
+          'The request is malformed or missing required protocol headers.',
+        details: [
+          {
+            field: 'Idempotency-Key',
+            issue: 'The idempotency key is required.',
+          },
+          { field: '', issue: '   ' },
+        ],
+      },
+      400
+    );
+    const protocolBanner = applyChangePasswordServerErrors(
+      protocolErr,
+      setError
+    );
+    expect(protocolBanner).toBe(
+      'The request could not be processed. Please review your entries and try again.'
+    );
+    expect(protocolBanner).not.toContain('idempotency');
+    expect(protocolBanner).not.toContain('Please review this value.');
+
+    const runtime404 = new ApiClientError(
+      {
+        code: 'NOT_FOUND',
+        message:
+          'Cloud-only endpoints are not available on the BranchLocal runtime.',
+        details: [],
+      },
+      404
+    );
+    expect(applyChangePasswordServerErrors(runtime404, setError)).toContain(
+      'Central Office'
+    );
+  });
 });

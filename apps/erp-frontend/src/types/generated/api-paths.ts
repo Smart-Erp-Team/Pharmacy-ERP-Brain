@@ -868,6 +868,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    /**
+     * Redeem a single-use branch enrollment token
+     * @description Cloud-only anonymous redemption returning the encrypted runtime credential, initial_sync_cursor, issued_at, and configurable credential_expiry (default 30 days, clamped 1h..365d).
+     */
     post: {
       parameters: {
         query?: never;
@@ -5867,8 +5871,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Retry a head-of-line conflicted sync operation
-     * @description Cloud-only authorized retry for a CONFLICT SYNC_INBOX entry at last_applied_sequence + 1. Reprocesses the exact immutable stored payload without alteration while preserving the first terminal result_code. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
+     * Retry a head-of-line conflicted or parked sync operation
+     * @description Cloud-only authorized retry for a CONFLICT SYNC_INBOX entry at last_applied_sequence + 1 or a PARKED entry with out-of-order causal dependency protection. Reprocesses the exact immutable stored payload without alteration while preserving the first terminal result_code; deterministic failures on PARKED restore PARKED. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
      */
     post: {
       parameters: {
@@ -5896,6 +5900,302 @@ export interface paths {
             'text/plain': components['schemas']['SyncOperationResultDto'];
             'application/json': components['schemas']['SyncOperationResultDto'];
             'text/json': components['schemas']['SyncOperationResultDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sync/credential/refresh': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Refresh an active enrolled branch runtime credential
+     * @description Cloud-only backend-to-backend sliding refresh authenticated strictly by the current active X-Branch-Enrollment-Token (rejects previous grace credentials and Bearer JWTs).
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header: {
+          /** @description Required enrolled branch runtime credential issued by POST /api/v1/branch-enrollment. Authenticates the calling BranchLocal node and binds the request to its enrolled organization and branch. */
+          'X-Branch-Enrollment-Token': string;
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via the Idempotency-Key HTTP header. */
+          'Idempotency-Key': string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['RefreshBranchCredentialResponse'];
+            'application/json': components['schemas']['RefreshBranchCredentialResponse'];
+            'text/json': components['schemas']['RefreshBranchCredentialResponse'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sync/operations/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Look up authoritative Cloud statuses for branch sync operations
+     * @description Cloud-only backend-to-backend status lookup for up to 100 operation IDs belonging to the authenticated enrolled branch. Accepts current or previous grace X-Branch-Enrollment-Token; rejects Bearer JWTs.
+     */
+    get: {
+      parameters: {
+        query: {
+          branch_id: string;
+          operation_ids?: string[];
+        };
+        header: {
+          /** @description Required enrolled branch runtime credential issued by POST /api/v1/branch-enrollment. Authenticates the calling BranchLocal node and binds the request to its enrolled organization and branch. */
+          'X-Branch-Enrollment-Token': string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SyncOperationsStatusResponse'];
+            'application/json': components['schemas']['SyncOperationsStatusResponse'];
+            'text/json': components['schemas']['SyncOperationsStatusResponse'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sync/operations/{operationId}/park': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Park a head-of-line conflicted or failed sync operation
+     * @description Cloud-only causal park-and-bypass transition for a head-of-line CONFLICT or FAILED SYNC_INBOX operation without mutating branch_sequence or immutable result_code and without creating a reconciliation row. Opaque payloads require allow_opaque_park=true. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          operationId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['ParkSyncOperationRequest'];
+          'text/json': components['schemas']['ParkSyncOperationRequest'];
+          'application/*+json': components['schemas']['ParkSyncOperationRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SyncParkOperationResponse'];
+            'application/json': components['schemas']['SyncParkOperationResponse'];
+            'text/json': components['schemas']['SyncParkOperationResponse'];
           };
         };
         /** @description Bad Request */
@@ -6457,7 +6757,7 @@ export interface paths {
     };
     /**
      * Get BranchLocal node enrollment and outbox status
-     * @description BranchLocal-only anonymous status probe returning live enrollment state, bound organization/branch metadata, Cloud URL, last bootstrap timestamp, and pending SYNC_OUTBOX count. Returns 404 NOT_FOUND on Cloud.
+     * @description BranchLocal-only anonymous status probe returning live enrollment state, bound organization/branch metadata, Cloud URL, last bootstrap timestamp, pending/parked SYNC_OUTBOX counts, credential_expires_at, auth_failed, last_sync_error_code, last_sync_error_message, and conflict_halted. Returns 404 NOT_FOUND on Cloud.
      */
     get: {
       parameters: {
@@ -6511,7 +6811,7 @@ export interface paths {
     put?: never;
     /**
      * Self-enroll BranchLocal node and run initial Cloud bootstrap
-     * @description BranchLocal-only anonymous activation endpoint that redeems a one-time Cloud enrollment token, persists the DataProtection-encrypted runtime credential, refreshes RuntimeModeProvider in memory, applies the branch initial bootstrap snapshot, and starts background sync immediately. Returns 404 NOT_FOUND on Cloud.
+     * @description BranchLocal-only anonymous activation endpoint that redeems a one-time Cloud enrollment token, persists the DataProtection-encrypted runtime credential, refreshes RuntimeModeProvider in memory, applies the branch initial bootstrap snapshot, and starts background sync immediately. Rejects with 409 CONFLICT when already enrolled or when local DB contains ORGANIZATION, BRANCH, or SYNC_OUTBOX rows. Returns 404 NOT_FOUND on Cloud.
      */
     post: {
       parameters: {
@@ -6613,6 +6913,119 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/local-node/reauthorize': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Re-authorize an enrolled BranchLocal node for the same branch
+     * @description BranchLocal-only AdminOnly endpoint that replaces the encrypted runtime credential in place using a single-use Cloud enrollment token for the same organization and branch, preserves local data and pending SYNC_OUTBOX rows, skips bootstrap, clears auth_failed, and wakes sync immediately. Rejects static enrollment nodes and cross-branch tokens with 409 CONFLICT, and mismatched cloud_base_url with 422 VALIDATION_ERROR. Returns 404 NOT_FOUND on Cloud.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['ReauthorizeLocalNodeRequest'];
+          'text/json': components['schemas']['ReauthorizeLocalNodeRequest'];
+          'application/*+json': components['schemas']['ReauthorizeLocalNodeRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ReauthorizeLocalNodeResponse'];
+            'application/json': components['schemas']['ReauthorizeLocalNodeResponse'];
+            'text/json': components['schemas']['ReauthorizeLocalNodeResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/local-node/sync-now': {
     parameters: {
       query?: never;
@@ -6624,7 +7037,7 @@ export interface paths {
     put?: never;
     /**
      * Trigger immediate BranchLocal synchronization cycle
-     * @description BranchLocal-only operator endpoint (Admin or Pharmacist) that executes one immediate push/pull sync cycle and returns the cycle outcome plus remaining pending outbox count. Returns 404 NOT_FOUND on Cloud.
+     * @description BranchLocal-only operator endpoint (Admin or Pharmacist) that executes one immediate push/pull sync cycle and returns the cycle outcome including pending_outbox_count, parked_outbox_count, auth_failed, last_sync_error_code, and last_sync_error_message. Returns 404 NOT_FOUND on Cloud.
      */
     post: {
       parameters: {
@@ -6709,7 +7122,7 @@ export interface paths {
     put?: never;
     /**
      * Decommission and reset BranchLocal node (Admin-only)
-     * @description Admin-authorized BranchLocal decommission endpoint that drains pending SYNC_OUTBOX operations to Cloud, blocks with 409 CONFLICT if unsynced operations remain, purges all local branch tables, and deletes the persisted node state file. Returns 404 NOT_FOUND on Cloud.
+     * @description Admin-authorized BranchLocal decommission endpoint that drains pending SYNC_OUTBOX operations to Cloud, blocks with 409 CONFLICT with diagnostics distinguishing auth_failed, parked_outbox_count > 0, conflict_halted, and had_transient_failure if unsynced/parked operations remain, purges all local branch tables, and deletes the persisted node state file. Returns 404 NOT_FOUND on Cloud.
      */
     post: {
       parameters: {
@@ -9725,8 +10138,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * List conflicting, discarded, or failed sync operations
-     * @description Cloud-only paged listing of SYNC_INBOX conflict/discarded/failed operations with head-of-line flags, safe document summaries, reconciliation state, and latest audit error metadata. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
+     * List conflicting, parked, discarded, or failed sync operations
+     * @description Cloud-only paged listing of SYNC_INBOX conflict/parked/discarded/failed operations (status filter supports PARKED standalone and in ALL) with head-of-line flags, safe document summaries, reconciliation state, and latest audit error metadata. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
      */
     get: {
       parameters: {
@@ -9817,8 +10230,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Discard/quarantine a head-of-line conflicted sync operation
-     * @description Cloud-only safe quarantine transitioning a CONFLICT head-of-line SYNC_INBOX record to DISCARDED without deletion or altering immutable result_code=CONFLICT, advancing the branch cursor atomically, and creating a SYNC_CONFLICT_RECONCILIATION audit record. Policy SyncAdminOnly.
+     * Discard/quarantine a conflicted, failed, or parked sync operation
+     * @description Cloud-only safe quarantine transitioning a CONFLICT, FAILED, or PARKED SYNC_INBOX record to DISCARDED without deletion or altering immutable result_code, advancing the branch cursor by +1 only for head-of-line CONFLICT/FAILED (never for PARKED), and creating a SYNC_CONFLICT_RECONCILIATION audit record. Policy SyncAdminOnly.
      */
     post: {
       parameters: {
@@ -10876,6 +11289,19 @@ export interface components {
       initial_sync_cursor?: number;
       /** Format: date-time */
       credential_expiry?: string;
+      /** Format: date-time */
+      issued_at?: string | null;
+    };
+    RefreshBranchCredentialResponse: {
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      runtime_credential?: string;
+      /** Format: date-time */
+      issued_at?: string;
+      /** Format: date-time */
+      credential_expires_at?: string;
     };
     RefreshTokenRequest: {
       refresh_token: string;
@@ -11086,7 +11512,12 @@ export interface components {
       | 'SETTLE_SALES_RETURN_REFUND';
     /** @enum {string} */
     SyncDeliveryOutcome:
-      'APPLIED' | 'ALREADY_APPLIED' | 'CONFLICT' | 'FAILED' | 'DISCARDED';
+      | 'APPLIED'
+      | 'ALREADY_APPLIED'
+      | 'CONFLICT'
+      | 'FAILED'
+      | 'DISCARDED'
+      | 'PARKED';
     SalesOrderLineRequest: {
       /** Format: uuid */
       product_id: string;
@@ -12490,6 +12921,14 @@ export interface components {
       last_bootstrap_at?: string | null;
       /** Format: int32 */
       pending_outbox_count?: number;
+      /** Format: date-time */
+      credential_expires_at?: string | null;
+      auth_failed?: boolean;
+      last_sync_error_code?: string | null;
+      last_sync_error_message?: string | null;
+      /** Format: int32 */
+      parked_outbox_count?: number;
+      conflict_halted?: boolean;
     };
     LocalNodeSyncNowResponse: {
       executed?: boolean;
@@ -12502,6 +12941,29 @@ export interface components {
       had_transient_failure?: boolean;
       /** Format: int32 */
       pending_outbox_count?: number;
+      auth_failed?: boolean;
+      last_sync_error_code?: string | null;
+      last_sync_error_message?: string | null;
+      /** Format: int32 */
+      parked_outbox_count?: number;
+    };
+    ReauthorizeLocalNodeRequest: {
+      token: string;
+      cloud_base_url?: string | null;
+    };
+    ReauthorizeLocalNodeResponse: {
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      branch_code?: string | null;
+      branch_name?: string | null;
+      cloud_base_url?: string;
+      /** Format: date-time */
+      issued_at?: string;
+      /** Format: date-time */
+      credential_expires_at?: string;
+      auth_cleared?: boolean;
     };
     ApprovePurchaseOrderRequest: {
       idempotency_key?: string | null;
@@ -13464,12 +13926,51 @@ export interface components {
     };
     /** @enum {string} */
     SyncProcessingStatus:
-      'RECEIVED' | 'APPLIED' | 'CONFLICT' | 'FAILED' | 'DISCARDED';
+      'RECEIVED' | 'APPLIED' | 'CONFLICT' | 'FAILED' | 'DISCARDED' | 'PARKED';
     /** @enum {string} */
     SyncReconciliationStatus:
       'PENDING_REVIEW' | 'RESOLVED_ADJUSTED' | 'RESOLVED_NO_ACTION';
     /** @enum {string} */
-    SyncConflictStatusFilter: 'CONFLICT' | 'DISCARDED' | 'FAILED' | 'ALL';
+    SyncConflictStatusFilter:
+      'CONFLICT' | 'DISCARDED' | 'FAILED' | 'ALL' | 'PARKED';
+    /** @enum {string} */
+    SyncOperationStatusLookupOutcome:
+      'APPLIED' | 'DISCARDED' | 'PARKED' | 'CONFLICT' | 'FAILED' | 'NOT_FOUND';
+    SyncOperationStatusItemDto: {
+      /** Format: uuid */
+      operation_id?: string;
+      /** Format: int64 */
+      branch_sequence?: number | null;
+      status?: components['schemas']['SyncOperationStatusLookupOutcome'];
+    };
+    SyncOperationsStatusResponse: {
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      operations?: components['schemas']['SyncOperationStatusItemDto'][];
+    };
+    ParkSyncOperationRequest: {
+      reason: string;
+      allow_opaque_park?: boolean;
+    };
+    SyncParkOperationResponse: {
+      /** Format: uuid */
+      operation_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: int64 */
+      branch_sequence?: number;
+      processing_status?: components['schemas']['SyncProcessingStatus'];
+      result_code?: components['schemas']['SyncResultCode'] | null;
+      /** Format: int64 */
+      new_last_applied_sequence?: number;
+      /** Format: date-time */
+      parked_at?: string;
+      auto_parked?: boolean;
+      is_dependency_opaque?: boolean;
+      dependency_keys?: string[];
+    };
     /** @enum {string} */
     SyncOperationReconciliationState:
       'NONE' | 'PENDING_REVIEW' | 'RESOLVED_ADJUSTED' | 'RESOLVED_NO_ACTION';

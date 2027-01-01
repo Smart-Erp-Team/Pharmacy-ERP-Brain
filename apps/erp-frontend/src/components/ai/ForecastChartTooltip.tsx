@@ -1,4 +1,7 @@
-import { formatForecastValue } from './forecastChartUtils';
+import {
+  formatChartTooltipDate,
+  formatForecastValue,
+} from './forecastChartUtils';
 
 export interface ForecastTooltipPayloadItem {
   dataKey?: string | number;
@@ -55,11 +58,13 @@ export function ForecastChartTooltip({
   }
 
   return (
-    <div className="border-border bg-surface text-body-sm rounded-md border px-3 py-2 shadow-md">
+    <div className="border-border bg-surface text-body-sm min-w-[200px] rounded-lg border px-3.5 py-2.5 shadow-md">
       {label !== undefined && label !== '' ? (
-        <p className="text-text mb-1.5 font-semibold">{String(label)}</p>
+        <p className="border-border text-text mb-2 border-b pb-1.5 font-semibold tabular-nums">
+          {formatChartTooltipDate(label)}
+        </p>
       ) : null}
-      <dl className="flex flex-col gap-1">
+      <dl className="flex flex-col gap-1.5">
         {payload.map((entry, index) => {
           const name = entry.name ?? String(entry.dataKey ?? `Series ${index}`);
           const swatchColor =
@@ -71,15 +76,15 @@ export function ForecastChartTooltip({
               key={`${String(entry.dataKey ?? name)}-${index}`}
               className="flex items-center justify-between gap-4"
             >
-              <dt className="text-text-secondary inline-flex items-center gap-1.5">
+              <dt className="text-caption text-text-secondary inline-flex items-center gap-2 font-medium">
                 <span
                   aria-hidden="true"
-                  className="inline-block h-2 w-2 rounded-full"
+                  className="inline-block h-2 w-2 shrink-0 rounded-full"
                   style={{ backgroundColor: swatchColor }}
                 />
                 {name}
               </dt>
-              <dd className="text-text font-mono font-semibold tabular-nums">
+              <dd className="text-caption text-text font-mono font-semibold tabular-nums">
                 {formatTooltipEntry(entry.value, unitLabel)}
               </dd>
             </div>

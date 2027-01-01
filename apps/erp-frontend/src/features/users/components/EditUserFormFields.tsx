@@ -60,36 +60,41 @@ export function EditUserFormFields({
         employeeDisplay={employeeDisplay}
         username={username}
       />
-      <UserFormFields
-        lockedBranchIds={lockedBranchIds}
-        role={values.role}
-        branchScope={values.branch_scope}
-        branchIds={values.branch_ids}
-        branches={branches}
-        branchesDirectory={branchesDirectory}
-        disabled={disabled || isSelf}
-        isOrgAdmin={isOrgAdmin}
-        allowedBranchIds={allowedBranchIds}
-        lockRoleAndScope={isSelf}
-        roleError={errors.role?.message}
-        branchScopeError={errors.branch_scope?.message}
-        branchIdsError={
-          missingHome
-            ? 'Employee home branch must be active and within your access before saving.'
-            : hasInactiveExtraBranch
-              ? 'Uncheck inactive branch assignments before saving.'
-              : errors.branch_ids?.message
-        }
-        onAccessChange={onAccessChange}
-      />
-      <EditUserStatusField
-        isActive={values.is_active}
-        disabled={disabled || isSelf || isProtectedOrgAdmin}
-        isProtectedOrgAdmin={isProtectedOrgAdmin}
-        isEmployeeInactive={isEmployeeInactive}
-        error={errors.is_active?.message}
-        onChange={onStatusChange}
-      />
+      <div className="border-border flex flex-col gap-4 border-t pt-4">
+        <UserFormFields
+          autoFocusRole={!isSelf}
+          lockedBranchIds={lockedBranchIds}
+          role={values.role}
+          branchScope={values.branch_scope}
+          branchIds={values.branch_ids}
+          branches={branches}
+          branchesDirectory={branchesDirectory}
+          disabled={disabled || isSelf}
+          isOrgAdmin={isOrgAdmin}
+          allowedBranchIds={allowedBranchIds}
+          lockRoleAndScope={isSelf}
+          roleError={errors.role?.message}
+          branchScopeError={errors.branch_scope?.message}
+          branchIdsError={
+            missingHome
+              ? 'Employee home branch must be active and within your access before saving.'
+              : hasInactiveExtraBranch
+                ? 'Uncheck inactive branch assignments before saving.'
+                : errors.branch_ids?.message
+          }
+          onAccessChange={onAccessChange}
+        />
+      </div>
+      <div className="border-border border-t pt-4">
+        <EditUserStatusField
+          isActive={values.is_active}
+          disabled={disabled || isSelf || isProtectedOrgAdmin}
+          isProtectedOrgAdmin={isProtectedOrgAdmin}
+          isEmployeeInactive={isEmployeeInactive}
+          error={errors.is_active?.message}
+          onChange={onStatusChange}
+        />
+      </div>
     </>
   );
 }

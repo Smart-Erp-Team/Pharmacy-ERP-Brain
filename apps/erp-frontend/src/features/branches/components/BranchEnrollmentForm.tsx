@@ -86,7 +86,8 @@ export function BranchEnrollmentForm({
       <Input
         label="Device activation code"
         placeholder="Paste one-time device activation code"
-        leadingIcon={<KeyRound className="h-4 w-4" />}
+        required
+        leadingIcon={<KeyRound className="h-4 w-4" aria-hidden="true" />}
         disabled={disabled || isBusy}
         error={errors.token?.message}
         {...register('token')}

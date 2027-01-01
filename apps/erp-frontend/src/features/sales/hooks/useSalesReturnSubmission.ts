@@ -1,7 +1,4 @@
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../lib/api/errorFormatting';
+import { type ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useEffect, useMemo, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -25,7 +22,7 @@ import {
   resolveBaseUomCode,
 } from '../components/returns/returnDisplay';
 import {
-  applySalesReturnFormApiError,
+  mapSalesReturnFormApiError,
   type SalesReturnErrorMappingContext,
 } from '../schemas/salesReturnErrorMapper';
 import {
@@ -179,12 +176,11 @@ export function useSalesReturnSubmission(
       navigate(buildReturnDetailPath(created.return_id));
     } catch (error) {
       setPending(posSessionStorage.getPendingAttempt(scope));
-      const resolvedContext = mappingContext ?? buildErrorContext(getValues);
+      const resolvedContext = retryPendingKey
+        ? { bannerOnly: true }
+        : (mappingContext ?? buildErrorContext(getValues));
       setSubmitError(
-        errorFeedback(
-          error,
-          applySalesReturnFormApiError(error, setError, resolvedContext)
-        )
+        mapSalesReturnFormApiError(error, setError, resolvedContext)
       );
     }
   }

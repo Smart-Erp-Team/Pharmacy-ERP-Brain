@@ -1,7 +1,13 @@
 import {
   formatApiErrorText,
-  formatApiErrorMessage,
-  formatErrorWithUnmappedDetails,
+  formatFriendlyApiErrorMessage,
+  formatTransportErrorMessage,
+  getApiErrorTitle,
+  getRuntimeModeMismatchKind,
+  getServerSupportTraceId,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
+  type ErrorFeedback,
 } from '../../../lib/api/errorFormatting';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
@@ -16,26 +22,23 @@ import type {
   ReorderRuleFormValues,
 } from './uomReorderSchema';
 
-function normalizeWireFieldPath(rawField: string): string {
-  return rawField.trim().replace(/^\$\./, '');
-}
+const LEGACY_USAGE_CONFLICT_MESSAGE =
+  'Cannot modify base UOM or tracking policy for a product that has existing stock balances or posted transaction history.';
+const EXPANDED_USAGE_CONFLICT_MESSAGE =
+  'Catalog usage prevents this change. Check inventory, sales, non-cancelled purchase orders or vendor returns, and active supplier catalog links.';
 
 function mapCategoryField(field: string): Path<CategoryFormValues> | null {
   switch (normalizeWireFieldPath(field)) {
     case 'code':
+      return 'code';
     case 'name':
+      return 'name';
     case 'description':
+      return 'description';
     case 'parent_category_id':
+      return 'parent_category_id';
     case 'is_active':
-      return normalizeWireFieldPath(field) === 'code'
-        ? 'code'
-        : normalizeWireFieldPath(field) === 'name'
-          ? 'name'
-          : normalizeWireFieldPath(field) === 'description'
-            ? 'description'
-            : normalizeWireFieldPath(field) === 'parent_category_id'
-              ? 'parent_category_id'
-              : 'is_active';
+      return 'is_active';
     default:
       return null;
   }
@@ -116,6 +119,21 @@ function mapIndexedUomField(
     ) {
       return 'tablets_per_parent';
     }
+    return null;
+  }
+
+  // Only map fields that have a rendered error slot in the current form layout;
+  // unrendered fields return null so they surface in the top-level banner instead of being swallowed.
+  if (prop === 'display_name' && !hasStrip && !hasTablet) {
+    return null;
+  }
+  if (prop === 'is_purchasable' && targetPrefix !== 'main_uom') {
+    return null;
+  }
+  if (targetPrefix === 'strip_uom' && !hasStrip) {
+    return null;
+  }
+  if (targetPrefix === 'tablet_uom' && !hasTablet) {
     return null;
   }
 
@@ -257,54 +275,158 @@ function requiresTopLevelBanner(error: ApiClientError): boolean {
     (error.status !== undefined && error.status >= 500) ||
     error.status === 400 ||
     error.status === 403 ||
+    error.status === 404 ||
     error.status === 409 ||
     error.code === 'MALFORMED_REQUEST' ||
     error.code === 'FORBIDDEN' ||
     error.code === 'FORBIDDEN_BRANCH' ||
+    error.code === 'NOT_FOUND' ||
     error.code === 'CONFLICT' ||
     error.code === 'IDEMPOTENCY_MISMATCH' ||
     error.code === 'INVALID_STATE_TRANSITION'
   );
 }
 
-function applyMappedApiError<TFieldValues extends FieldValues>(
+export function formatCatalogMutationError(
   error: unknown,
-  fallbackMessage: string,
-  setError: UseFormSetError<TFieldValues>,
-  mapField: (field: string) => Path<TFieldValues> | null
-): string | null {
+  fallbackMessage: string
+): string {
   if (!(error instanceof ApiClientError)) {
-    return fallbackMessage;
+    return formatTransportErrorMessage(error, fallbackMessage);
   }
 
-  // The legacy usage conflict also covers sales and purchasing references.
-  // Preserve field issues and all other server conflict messages.
+  if (getRuntimeModeMismatchKind(error) === 'cloud-only') {
+    return 'Catalog changes can only be made in Central Office (Cloud). Switch to Central Office and try again.';
+  }
+
   if (
     error.status === 409 &&
     error.code === 'CONFLICT' &&
     !error.details.length &&
-    error.message ===
-      'Cannot modify base UOM or tracking policy for a product that has existing stock balances or posted transaction history.'
+    error.message === LEGACY_USAGE_CONFLICT_MESSAGE
   ) {
-    return 'Catalog usage prevents this change. Check inventory, sales, non-cancelled purchase orders or vendor returns, and active supplier catalog links.';
+    return EXPANDED_USAGE_CONFLICT_MESSAGE;
   }
 
-  // 400 MALFORMED_REQUEST and 403 FORBIDDEN / FORBIDDEN_BRANCH are request or
-  // authorization-level failures — surface directly as a top-level banner.
+  if (error.code === 'FORBIDDEN_BRANCH') {
+    const nonProtocolIssues = error.details
+      .filter((detail) => !isTechnicalProtocolField(detail.field))
+      .map((detail) => detail.issue);
+    return formatFriendlyApiErrorMessage(
+      error,
+      'You do not have access to the selected branch.',
+      nonProtocolIssues
+    );
+  }
+
+  if (error.code === 'FORBIDDEN' || error.status === 403) {
+    const nonProtocolIssues = error.details
+      .filter((detail) => !isTechnicalProtocolField(detail.field))
+      .map((detail) => detail.issue);
+    return formatFriendlyApiErrorMessage(
+      error,
+      'You do not have permission to make this catalog change.',
+      nonProtocolIssues
+    );
+  }
+
+  if (error.code === 'VALIDATION_ERROR' || error.status === 422) {
+    const nonProtocolIssues = error.details
+      .filter((detail) => !isTechnicalProtocolField(detail.field))
+      .map((detail) => detail.issue);
+    return formatFriendlyApiErrorMessage(
+      error,
+      fallbackMessage,
+      nonProtocolIssues
+    );
+  }
+
+  return formatFriendlyApiErrorMessage(error, fallbackMessage);
+}
+
+export function catalogFormErrorFeedback(
+  error: unknown,
+  message: string | null,
+  fallbackTitle: string
+): ErrorFeedback | null {
+  if (!message) {
+    return null;
+  }
+  return {
+    title: getApiErrorTitle(error, fallbackTitle),
+    message,
+    supportRef: getServerSupportTraceId(error),
+  };
+}
+
+function applyMappedApiError<TFieldValues extends FieldValues>(
+  error: unknown,
+  fallbackMessage: string,
+  setError: UseFormSetError<TFieldValues>,
+  mapField: (field: string) => Path<TFieldValues> | null,
+  mapDuplicateConflictField?: (message: string) => Path<TFieldValues> | null
+): string | null {
+  if (!(error instanceof ApiClientError)) {
+    return formatTransportErrorMessage(error, fallbackMessage);
+  }
+
+  if (getRuntimeModeMismatchKind(error) === 'cloud-only') {
+    return 'Catalog changes can only be made in Central Office (Cloud). Switch to Central Office and try again.';
+  }
+
   if (
-    error.status === 400 ||
-    error.status === 403 ||
-    error.code === 'MALFORMED_REQUEST' ||
-    error.code === 'FORBIDDEN' ||
-    error.code === 'FORBIDDEN_BRANCH'
+    error.status === 409 &&
+    error.code === 'CONFLICT' &&
+    !error.details.length &&
+    error.message === LEGACY_USAGE_CONFLICT_MESSAGE
   ) {
-    return formatApiErrorMessage(error, fallbackMessage);
+    return EXPANDED_USAGE_CONFLICT_MESSAGE;
+  }
+
+  if (error.code === 'IDEMPOTENCY_MISMATCH') {
+    return formatFriendlyApiErrorMessage(error, fallbackMessage);
+  }
+
+  if (error.code === 'FORBIDDEN_BRANCH') {
+    const nonProtocolIssues = error.details
+      .filter((detail) => !isTechnicalProtocolField(detail.field))
+      .map((detail) => detail.issue);
+    return formatFriendlyApiErrorMessage(
+      error,
+      'You do not have access to the selected branch.',
+      nonProtocolIssues
+    );
+  }
+
+  if (error.code === 'FORBIDDEN' || error.status === 403) {
+    const nonProtocolIssues = error.details
+      .filter((detail) => !isTechnicalProtocolField(detail.field))
+      .map((detail) => detail.issue);
+    return formatFriendlyApiErrorMessage(
+      error,
+      'You do not have permission to make this catalog change.',
+      nonProtocolIssues
+    );
+  }
+
+  if (error.code === 'MALFORMED_REQUEST' || error.status === 400) {
+    const nonProtocolIssues = error.details
+      .filter((detail) => !isTechnicalProtocolField(detail.field))
+      .map((detail) => detail.issue);
+    return formatFriendlyApiErrorMessage(
+      error,
+      fallbackMessage,
+      nonProtocolIssues
+    );
   }
 
   let mappedFieldError = false;
   const unmappedIssues: string[] = [];
 
   for (const detail of error.details) {
+    if (isTechnicalProtocolField(detail.field)) {
+      continue;
+    }
     if (!detail.field) {
       unmappedIssues.push(detail.issue);
       continue;
@@ -322,11 +444,26 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
   }
 
   if (
+    error.status === 409 &&
+    error.code === 'CONFLICT' &&
+    !mappedFieldError &&
+    mapDuplicateConflictField
+  ) {
+    const conflictField = mapDuplicateConflictField(error.message);
+    if (conflictField) {
+      setError(conflictField, {
+        type: 'server',
+        message: formatApiErrorText(error.message),
+      });
+    }
+  }
+
+  if (
     !mappedFieldError ||
     unmappedIssues.length > 0 ||
     requiresTopLevelBanner(error)
   ) {
-    return formatErrorWithUnmappedDetails(
+    return formatFriendlyApiErrorMessage(
       error,
       fallbackMessage,
       unmappedIssues
@@ -344,7 +481,9 @@ export function applyCategoryFormApiError(
     error,
     'Unable to save category. Please try again.',
     setError,
-    mapCategoryField
+    mapCategoryField,
+    (message) =>
+      /category.*code.*already exists/i.test(message) ? 'code' : null
   );
 }
 
@@ -357,7 +496,12 @@ export function applyCreateProductFormApiError(
     error,
     'Unable to add medicine. Please try again.',
     setError,
-    (field) => mapCreateProductField(field, options)
+    (field) => mapCreateProductField(field, options),
+    (message) => {
+      if (/sku.*already exists/i.test(message)) return 'sku';
+      if (/barcode.*already exists/i.test(message)) return 'barcode';
+      return null;
+    }
   );
 }
 
@@ -369,7 +513,12 @@ export function applyEditProductFormApiError(
     error,
     'Unable to update product. Please try again.',
     setError,
-    mapEditProductField
+    mapEditProductField,
+    (message) => {
+      if (/sku.*already exists/i.test(message)) return 'sku';
+      if (/barcode.*already exists/i.test(message)) return 'barcode';
+      return null;
+    }
   );
 }
 
@@ -381,7 +530,11 @@ export function applyCreateUomFormApiError(
     error,
     'Unable to add unit of measure. Please try again.',
     setError,
-    mapCreateUomField
+    mapCreateUomField,
+    (message) =>
+      /(?:unit of measure|uom).*code.*already exists/i.test(message)
+        ? 'uom_code'
+        : null
   );
 }
 

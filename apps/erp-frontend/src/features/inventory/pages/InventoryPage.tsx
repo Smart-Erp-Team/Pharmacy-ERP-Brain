@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
-import { Button } from '../../../components/ui/Button';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Select } from '../../../components/ui/Select';
 import { Skeleton } from '../../../components/ui/Skeleton';
@@ -51,7 +51,11 @@ function resolveInventoryTabParam(raw: string | null): string | null {
   }
 }
 
-export function InventoryPage() {
+export interface InventoryPageProps {
+  readonly productsPath?: string;
+}
+
+export function InventoryPage({ productsPath }: InventoryPageProps = {}) {
   const { runtime } = useAuth();
   const branchState = useInventoryBranchState();
   const [searchParams] = useSearchParams();
@@ -80,7 +84,6 @@ export function InventoryPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Stock & Catalog"
         title="Stock"
         description="Check current quantities, expiry dates, and update stock counts for the selected branch."
         actions={
@@ -91,7 +94,6 @@ export function InventoryPage() {
           ) : branchState.branchOptions.length > 0 ? (
             <div className="w-64">
               <Select
-                label="Branch"
                 aria-label="Branch"
                 value={branchState.branchId}
                 options={branchState.branchOptions}
@@ -104,21 +106,12 @@ export function InventoryPage() {
         }
       />
 
-      {branchState.branchesError ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <Alert
-            variant="danger"
-            title="Could not load branches"
-            supportRef={branchState.branchesSupportRef}
-            className="flex-1"
-          >
-            {branchState.branchesError}
-          </Alert>
-          <Button variant="secondary" onClick={branchState.onRetryBranches}>
-            Retry
-          </Button>
-        </div>
-      ) : null}
+      <ErrorAlert
+        title="Could not load branches"
+        error={branchState.branchesErrorFeedback}
+        isRetrying={branchState.isRetryingBranches}
+        onRetry={branchState.onRetryBranches}
+      />
 
       {!branchState.isBranchesLoading &&
       !branchState.branchesError &&
@@ -134,6 +127,7 @@ export function InventoryPage() {
         branchState={branchState}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        productsPath={productsPath}
       />
     </div>
   );

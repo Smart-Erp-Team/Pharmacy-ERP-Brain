@@ -76,7 +76,9 @@ describe('LandingPage', () => {
       );
 
       expect(
-        screen.getByText('Multi-Branch Pharmacy ERP · Cloud + Offline POS')
+        screen.getByText(
+          'Multi-Branch Pharmacy ERP · Central Office + Offline POS'
+        )
       ).toBeDefined();
       expect(
         screen.getByRole('heading', {
@@ -95,7 +97,20 @@ describe('LandingPage', () => {
         screen.getByRole('button', { name: 'See how it works' })
       ).toBeDefined();
 
-      // Hero preview screenshot carries explicit dimensions & eager priority
+      // 4-pillar hero trust strip
+      for (const pillar of [
+        'Offline-Safe POS',
+        'Live AI Forecasting',
+        'FEFO Expiry Control',
+        'Code 128 & GS1 Scanning',
+      ]) {
+        expect(within(heroSection).getByText(pillar)).toBeDefined();
+      }
+
+      // Hero preview screenshot carries explicit dimensions, eager priority & browser chrome
+      expect(
+        within(heroSection).getByText('Central Office · Live')
+      ).toBeDefined();
       const heroImage = screen.getByAltText(
         /ForgeERP Overview Dashboard showing daily pharmacy sales KPIs/i
       );
@@ -106,11 +121,11 @@ describe('LandingPage', () => {
       // All primary navbar anchors exist on the page
       const primaryNav = screen.getByRole('navigation', { name: 'Primary' });
       for (const [label, targetId] of [
-        ['Getting Started', 'getting-started'],
         ['Product Tour', 'tour'],
+        ['AI Insights', 'ai-insights'],
         ['Capabilities', 'capabilities'],
         ['Offline POS', 'offline-pos'],
-        ['AI Readiness', 'ai-readiness'],
+        ['How to Start', 'getting-started'],
       ] as const) {
         const navLink = within(primaryNav).getByRole('link', { name: label });
         expect(navLink.getAttribute('href')).toBe(`#${targetId}`);
@@ -123,8 +138,8 @@ describe('LandingPage', () => {
         'Offline-First Cashier POS',
         'Multi-Unit Catalog & Pricing',
         'Multi-Branch & Staff Permissions',
-        'Complete Stock History',
-        'Smart Forecasting & Suggestions',
+        'Complete Stock & Sync Audit',
+        'Live AI Forecasting & Proposals',
       ]) {
         expect(screen.getByRole('heading', { name: title })).toBeDefined();
       }
@@ -155,11 +170,41 @@ describe('LandingPage', () => {
         })
       ).toBeDefined();
 
-      // Honest distinction between live and planned AI
-      expect(screen.getByText('Coming soon')).toBeDefined();
-      expect(screen.getAllByText('Planned AI').length).toBeGreaterThanOrEqual(
-        1
-      );
+      // Live AI Insights showcase + honest Roadmap separation
+      const aiSection = document.getElementById('ai-insights');
+      if (!aiSection) throw new Error('Missing AI Insights section');
+      expect(
+        within(aiSection).getByText('Live in Central Office')
+      ).toBeDefined();
+      for (const aiTitle of [
+        '14-Day Demand Forecasts',
+        'Smart Stock-Out & Overstock Alerts',
+        'Human-Approved Reorder Proposals',
+      ]) {
+        expect(
+          within(aiSection).getByRole('heading', { name: aiTitle })
+        ).toBeDefined();
+      }
+      expect(
+        within(aiSection).getByText(
+          'Automated Purchase Order Drafting — Roadmap'
+        )
+      ).toBeDefined();
+      expect(within(aiSection).getByText('Roadmap')).toBeDefined();
+      expect(screen.queryByText('Coming soon')).toBeNull();
+      expect(screen.queryByText('Planned AI')).toBeNull();
+
+      // Closing dark-slate CTA band
+      expect(
+        screen.getByRole('heading', {
+          name: 'Keep every counter moving and every branch in sync.',
+        })
+      ).toBeDefined();
+      expect(
+        screen
+          .getByRole('link', { name: 'Sign in to Central Office' })
+          .getAttribute('href')
+      ).toBe('/login');
 
       // Footer
       expect(
@@ -486,7 +531,7 @@ describe('LandingPage', () => {
 
     expect(
       await screen.findByText(
-        'Unable to switch to BranchLocal. Please try again.'
+        'Unable to switch to Branch Terminal. Please try again.'
       )
     ).toBeDefined();
     expect(onActivationStateChange).toHaveBeenNthCalledWith(1, true);

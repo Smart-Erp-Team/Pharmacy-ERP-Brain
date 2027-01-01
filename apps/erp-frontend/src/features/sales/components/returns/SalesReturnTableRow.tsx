@@ -1,12 +1,11 @@
-import { Eye } from 'lucide-react';
-import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { formatUtcTimestamp } from '../invoices/invoiceFormatters';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { NormalizedSalesReturnSummary } from '../../../../types/api';
 import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
+import { createDetailReturnState } from '../../../../lib/navigationState';
 import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
   formatReturnInvoiceLabel,
@@ -19,6 +18,7 @@ import {
 export interface SalesReturnTableRowProps {
   item: NormalizedSalesReturnSummary;
   branchLabel?: string;
+  showActions?: boolean;
   canSettleRefund?: boolean;
   isBranchLocal?: boolean;
   enrolledBranchId?: string | null;
@@ -33,6 +33,7 @@ const SETTLE_REFUND_FOREIGN_BRANCH_TOOLTIP =
 export function SalesReturnTableRow({
   item,
   branchLabel,
+  showActions = false,
   canSettleRefund = false,
   isBranchLocal = false,
   enrolledBranchId,
@@ -40,6 +41,8 @@ export function SalesReturnTableRow({
   buildReturnDetailPath,
   buildInvoiceDetailPath,
 }: SalesReturnTableRowProps) {
+  const location = useLocation();
+  const currentListPath = `${location.pathname}${location.search}`;
   const detailHref = buildReturnDetailPath(item.return_id);
   const invoiceHref = buildInvoiceDetailPath(item.invoice_id);
   const showSettleAction =
@@ -67,7 +70,10 @@ export function SalesReturnTableRow({
       <TableCell>
         <Link
           to={invoiceHref}
-          title={item.invoice_id}
+          state={createDetailReturnState(
+            currentListPath,
+            'Back to Returns & Refunds'
+          )}
           className="text-primary hover:underline"
         >
           {formatReturnInvoiceLabel(item)}
@@ -75,7 +81,14 @@ export function SalesReturnTableRow({
       </TableCell>
       <TableCell>{formatUtcTimestamp(item.received_at)}</TableCell>
       <TableCell>{formatReturnBranch(branchLabel, item.branch_id)}</TableCell>
-      <TableCell>{humanizeEnumCode(item.reason_code)}</TableCell>
+      <TableCell>
+        <span
+          title={humanizeEnumCode(item.reason_code)}
+          className="block max-w-[200px] truncate"
+        >
+          {humanizeEnumCode(item.reason_code)}
+        </span>
+      </TableCell>
       <TableCell>
         <Badge variant={getReturnStatusBadgeVariant(item.status)} dot>
           {humanizeEnumCode(item.status)}
@@ -89,8 +102,8 @@ export function SalesReturnTableRow({
       <TableCell numeric className="font-semibold tabular-nums">
         {formatCurrencyAmount(item.refund_amount, 'EGP')}
       </TableCell>
-      <TableCell numeric>
-        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+      {showActions ? (
+        <TableCell className="text-right whitespace-nowrap">
           {showSettleAction ? (
             <span className="inline-flex" title={settleTooltip}>
               <Button
@@ -103,16 +116,11 @@ export function SalesReturnTableRow({
                 Settle Cash Refund
               </Button>
             </span>
-          ) : null}
-          <Link
-            to={detailHref}
-            className={buttonVariants({ variant: 'ghost', size: 'xs' })}
-          >
-            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            View details
-          </Link>
-        </div>
-      </TableCell>
+          ) : (
+            <span className="text-text-muted">—</span>
+          )}
+        </TableCell>
+      ) : null}
     </TableRow>
   );
 }

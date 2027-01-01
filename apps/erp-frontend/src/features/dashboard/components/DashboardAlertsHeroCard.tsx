@@ -1,6 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Card } from '../../../components/ui/Card';
 import { formatDashboardCount } from './dashboardFormatters';
 
 export type AlertHeroTone = 'neutral' | 'warning' | 'danger';
@@ -21,20 +20,14 @@ export interface DashboardAlertsHeroCardProps {
 
 const PILL_CLASSES: Readonly<Record<AlertHeroTone, string>> = {
   neutral: 'border-border bg-background text-text-secondary',
-  warning: 'border-warning/35 bg-warning-soft text-warning',
-  danger: 'border-danger/35 bg-danger-soft text-danger',
+  warning: 'border-warning/25 bg-warning-soft text-warning',
+  danger: 'border-danger/25 bg-danger-soft text-danger',
 };
 
 const ICON_TONE_CLASSES: Readonly<Record<AlertHeroTone, string>> = {
-  neutral: 'bg-background text-text-secondary ring-border',
-  warning: 'bg-warning-soft text-warning ring-warning/25',
-  danger: 'bg-danger-soft text-danger ring-danger/25',
-};
-
-const CARD_TONE_CLASSES: Readonly<Record<AlertHeroTone, string>> = {
-  neutral: 'border-border',
-  warning: 'border-warning/40',
-  danger: 'border-danger/40',
+  neutral: 'bg-background text-text-secondary',
+  warning: 'bg-warning-soft text-warning',
+  danger: 'bg-danger-soft text-danger',
 };
 
 function resolveCardTone(pills: readonly AlertHeroPill[]): AlertHeroTone {
@@ -48,7 +41,7 @@ function resolveCardTone(pills: readonly AlertHeroPill[]): AlertHeroTone {
 }
 
 /**
- * Hero summary card grouping 2 related inventory/expiry alert counts as
+ * Executive Calm SaaS KPI card grouping 2 related stock/expiry alert counts as
  * clickable filter pills (`LOW_STOCK`/`OUT_OF_STOCK` or `NEAR_EXPIRY`/`EXPIRED`).
  */
 export function DashboardAlertsHeroCard({
@@ -64,56 +57,46 @@ export function DashboardAlertsHeroCard({
   );
 
   return (
-    <Card
-      className={`flex h-full flex-col justify-between p-4 ${CARD_TONE_CLASSES[cardTone]}`}
-    >
+    <section className="bg-surface border-border hover:border-border-strong flex h-full min-h-[180px] flex-col justify-between rounded-lg border p-5 shadow-xs transition-colors duration-150">
       <div>
-        <div className="flex items-start justify-between gap-3">
-          <span className="text-body-sm text-text-secondary font-semibold">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-body-sm text-text-secondary font-medium">
             {label}
           </span>
           <span
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${ICON_TONE_CLASSES[cardTone]}`}
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${ICON_TONE_CLASSES[cardTone]}`}
           >
             <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           </span>
         </div>
 
-        <p
-          className={`text-metric mt-2 font-bold tracking-tight tabular-nums ${
-            cardTone === 'danger'
-              ? 'text-danger'
-              : cardTone === 'warning'
-                ? 'text-warning'
-                : 'text-text'
-          }`}
-        >
+        <p className="text-metric text-text mt-3 tracking-tight tabular-nums">
           {formatDashboardCount(totalCount)}
         </p>
 
-        <p className="text-body-sm text-text-secondary mt-1">{subtitle}</p>
+        <p className="text-body-sm text-text-secondary mt-1.5">{subtitle}</p>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="border-border/80 mt-4 flex min-h-[34px] flex-wrap items-center gap-2 border-t pt-3">
         {pills.map((pill) => {
           const effectiveTone: AlertHeroTone =
             pill.count > 0 ? pill.tone : 'neutral';
           const content = (
             <>
-              <span className="font-bold tabular-nums">
+              <span className="font-semibold tabular-nums">
                 {formatDashboardCount(pill.count)}
               </span>
               <span>{pill.label}</span>
             </>
           );
-          const className = `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-caption font-semibold transition-colors ${PILL_CLASSES[effectiveTone]}`;
+          const className = `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-caption font-medium transition-colors duration-150 ${PILL_CLASSES[effectiveTone]}`;
 
           if (pill.to) {
             return (
               <Link
                 key={pill.label}
                 to={pill.to}
-                className={`${className} hover:border-primary/50 focus-visible:ring-primary/40 focus-visible:ring-2 focus-visible:outline-none`}
+                className={`${className} hover:border-border-strong focus-visible:ring-primary/30 focus-visible:ring-2 focus-visible:outline-none`}
               >
                 {content}
               </Link>
@@ -127,6 +110,6 @@ export function DashboardAlertsHeroCard({
           );
         })}
       </div>
-    </Card>
+    </section>
   );
 }

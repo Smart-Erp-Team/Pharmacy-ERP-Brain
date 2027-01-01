@@ -1,14 +1,14 @@
 import { useRef, useState, type BaseSyntheticEvent } from 'react';
 import type { UseFormReset, UseFormSetError } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../lib/api/errorFormatting';
+import { type ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { toast } from '../../../lib/toast';
 import { flushCartPersistence, useCartStore } from '../../../stores/cartStore';
 import { useCreateSalesOrderMutation } from './useSalesOrders';
-import { applySalesOrderLinesApiError } from '../schemas/salesOrderErrorMapper';
+import {
+  applySalesOrderLinesApiError,
+  formatSalesOrderMutationErrorFeedback,
+} from '../schemas/salesOrderErrorMapper';
 import {
   parsePositiveNumber,
   toCreateSalesOrderPayload,
@@ -93,13 +93,14 @@ export function usePosCartSubmit({
       );
     } catch (error: unknown) {
       setSubmitError(
-        errorFeedback(
+        formatSalesOrderMutationErrorFeedback(
           error,
           applySalesOrderLinesApiError(
             error,
             setError,
             'Unable to save draft sales order. Please try again.'
-          )
+          ),
+          'Could not save draft'
         )
       );
     } finally {

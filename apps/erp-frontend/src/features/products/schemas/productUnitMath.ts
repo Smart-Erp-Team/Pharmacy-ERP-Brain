@@ -1,9 +1,11 @@
 import { normalizeCatalogBarcodeInput } from '../../../lib/barcode/gs1Parser';
-import type { Product } from '../../../types/api';
 import {
-  CONVERSION_FACTOR_MAX_INT,
-  parseNonNegativeDecimal,
-} from './catalogDecimalUtils';
+  formatReorderEquivalent,
+  pluralizeUnitLabel,
+} from '../../../lib/formatters/reorderUnitMath';
+import { CONVERSION_FACTOR_MAX_INT } from './catalogDecimalUtils';
+
+export { formatReorderEquivalent };
 
 export interface MainUnitPreset {
   readonly code: string;
@@ -88,20 +90,6 @@ export function wouldMultiplyOverflowMaxInt(a: number, b: number): boolean {
     return false;
   }
   return a > Math.floor(CONVERSION_FACTOR_MAX_INT / b);
-}
-
-function pluralizeUnitLabel(name: string, count: number): string {
-  const trimmed = name.trim() || 'Unit';
-  if (count === 1) {
-    return trimmed;
-  }
-  if (/[sxz]$|(?:sh|ch)$/i.test(trimmed)) {
-    return `${trimmed}es`;
-  }
-  if (/[^aeiou]y$/i.test(trimmed)) {
-    return `${trimmed.slice(0, -1)}ies`;
-  }
-  return `${trimmed}s`;
 }
 
 export interface UnitHierarchyPreviewInput {
@@ -223,44 +211,4 @@ export function formatUnitHierarchyPreview(
   }
 
   return `1 ${mainLabel} = ${strips} ${pluralizeUnitLabel(stripLabel, strips)} = ${totalTablets} ${pluralizeUnitLabel(tabletLabel, totalTablets)}`;
-}
-
-function formatCompactDecimal(value: number): string {
-  return value.toFixed(2).replace(/\.?0+$/, '');
-}
-
-/**
- * Computes a human-readable equivalent for reorder thresholds using the
- * largest active packaging unit (conversion_to_base > 1) already on `product`.
- */
-export function formatReorderEquivalent(
-  rawQty: string,
-  product: Pick<Product, 'base_uom_code' | 'uoms'>
-): string | null {
-  const qty = parseNonNegativeDecimal(rawQty);
-  if (qty === null) {
-    return null;
-  }
-
-  const packagingUnits = product.uoms
-    .filter((uom) => uom.is_active && uom.conversion_to_base > 1)
-    .slice()
-    .sort((a, b) => b.conversion_to_base - a.conversion_to_base);
-
-  const largest = packagingUnits[0];
-  if (!largest) {
-    return null;
-  }
-
-  const baseUom =
-    product.uoms.find((uom) => uom.is_base && uom.is_active) ??
-    product.uoms.find((uom) => uom.is_base) ??
-    product.uoms.find((uom) => uom.uom_code === product.base_uom_code);
-  const baseName = (baseUom?.display_name ?? product.base_uom_code)
-    .trim()
-    .toLowerCase();
-  const largestName = largest.display_name.trim().toLowerCase();
-  const packCount = qty / largest.conversion_to_base;
-
-  return `${formatCompactDecimal(qty)} ${pluralizeUnitLabel(baseName, qty)} (= ${formatCompactDecimal(packCount)} ${pluralizeUnitLabel(largestName, packCount)})`;
 }

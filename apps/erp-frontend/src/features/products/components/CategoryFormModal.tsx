@@ -27,6 +27,7 @@ function CategoryFormModalContent({
   return (
     <Modal
       open
+      closeDisabled={isPending}
       onClose={form.handleClose}
       eyebrow={isEdit ? 'Product categories' : 'New category'}
       title={category ? `Edit ${category.name}` : 'Add category'}
@@ -62,10 +63,14 @@ function CategoryFormModalContent({
             label="Category code"
             placeholder="CAT-ANA"
             maxLength={30}
+            required={!isEdit}
+            data-autofocus={!isEdit || undefined}
             disabled={isPending || isEdit}
             readOnly={isEdit}
             hint={
-              isEdit ? 'Category code is immutable once created.' : undefined
+              isEdit
+                ? 'Category code cannot be changed after creation.'
+                : undefined
             }
             error={errors.code?.message}
             {...form.register('code')}
@@ -74,6 +79,8 @@ function CategoryFormModalContent({
             label="Category name"
             placeholder="Analgesics"
             maxLength={100}
+            required
+            data-autofocus={isEdit || undefined}
             disabled={isPending}
             error={errors.name?.message}
             {...form.register('name')}
@@ -95,7 +102,7 @@ function CategoryFormModalContent({
           {...form.register('description')}
         />
         {isEdit ? (
-          <div className="flex flex-col gap-1.5">
+          <div className="border-border bg-background/40 flex flex-col gap-1.5 rounded-md border p-3.5">
             <Controller
               name="is_active"
               control={form.control}

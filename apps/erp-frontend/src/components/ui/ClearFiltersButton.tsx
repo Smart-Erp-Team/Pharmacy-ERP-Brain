@@ -6,7 +6,7 @@ export function ClearFiltersButton({ onClick }: { onClick: () => void }) {
     <Button
       type="button"
       variant="ghost"
-      size="sm"
+      size="md"
       onClick={onClick}
       leadingIcon={<X className="h-3.5 w-3.5" aria-hidden="true" />}
     >

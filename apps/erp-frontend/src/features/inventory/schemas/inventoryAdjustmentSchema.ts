@@ -1,5 +1,6 @@
 import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import {
+  formatCurrencyAmount,
   formatNumericDisplay,
   type FormatNumericDisplayOptions,
 } from '../../../lib/formatCurrencyAmount';
@@ -185,7 +186,7 @@ export function isValidIsoDate(value: string): boolean {
 }
 
 export function formatUnitCost(value: number | null | undefined): string {
-  return formatNumericDisplay(value, { minDecimals: 2, maxDecimals: 4 });
+  return formatCurrencyAmount(value, 'EGP', 'unit');
 }
 
 export const inventoryAdjustmentLineSchema = z.object({
@@ -262,7 +263,7 @@ export function createInventoryAdjustmentFormSchema(
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ['custom_reason'],
-              message: 'Enter a specific reason code instead of OTHER',
+              message: 'Enter a specific reason instead of Other',
             });
           }
         }
@@ -277,7 +278,7 @@ export function createInventoryAdjustmentFormSchema(
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['reverses_inventory_txn_id'],
-            message: 'Original transaction ID must be a valid UUID',
+            message: 'Select a valid stock entry to undo',
           });
         }
         return;
@@ -300,7 +301,7 @@ export function createInventoryAdjustmentFormSchema(
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['custom_reason'],
-            message: 'Enter a specific reason code instead of OTHER',
+            message: 'Enter a specific reason instead of Other',
           });
         }
       }
@@ -365,8 +366,7 @@ export function createInventoryAdjustmentFormSchema(
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ['lines', index, 'batch_number'],
-              message:
-                'NON-LOT is reserved and cannot be used for lot-tracked products',
+              message: 'Use an actual batch number for batch-tracked products',
             });
           }
 

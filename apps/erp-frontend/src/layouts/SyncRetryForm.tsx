@@ -8,8 +8,9 @@ import { Select } from '../components/ui/Select';
 import { Textarea } from '../components/ui/Textarea';
 import { ApiClientError } from '../lib/api/client';
 import {
-  errorFeedback,
-  formatApiErrorMessage,
+  formatApiErrorText,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
   type ErrorFeedback,
 } from '../lib/api/errorFormatting';
 import { createIdempotencyKey } from '../lib/api/idempotency';
@@ -19,6 +20,7 @@ import {
   RETRY_REASON_OPTIONS,
   SYNC_MAX_REASON_LENGTH,
   SYNC_OTHER_SENTINEL,
+  formatSyncAdminMutationError,
   resolveReasonValue,
   retrySyncFormSchema,
   type RetrySyncFormValues,
@@ -71,21 +73,28 @@ export function SyncRetryForm({ operationId, onRetried }: SyncRetryFormProps) {
       reset();
       onRetried(response);
     } catch (err: unknown) {
+      const unmappedIssues: string[] = [];
       if (err instanceof ApiClientError && err.details?.length) {
         for (const detail of err.details) {
-          if (detail.field === 'reason') {
+          const field = normalizeWireFieldPath(detail.field);
+          if (field === 'reason') {
             setFieldError(isOther ? 'custom_reason' : 'reason_choice', {
               type: 'server',
-              message: detail.issue,
+              message: formatApiErrorText(detail.issue),
             });
+          } else if (!isTechnicalProtocolField(field)) {
+            const cleaned = formatApiErrorText(detail.issue, '').trim();
+            if (cleaned) unmappedIssues.push(cleaned);
           }
         }
       }
       setError(
-        errorFeedback(
-          err,
-          formatApiErrorMessage(err, 'Unable to retry the sync operation.')
-        )
+        formatSyncAdminMutationError(err, {
+          action: 'retry',
+          defaultTitle: 'Retry failed',
+          fallbackMessage: 'Unable to retry the sync operation.',
+          unmappedIssues,
+        })
       );
     }
   };
@@ -93,17 +102,17 @@ export function SyncRetryForm({ operationId, onRetried }: SyncRetryFormProps) {
   return (
     <form
       className="flex flex-col gap-3"
-      onSubmit={(event) => void handleSubmit(onSubmit)(event)}
+      onSubmit={(e) => void handleSubmit(onSubmit)(e)}
       noValidate
     >
       <p className="text-body-sm text-text-secondary">
-        Reprocesses the saved offline operation using the latest Cloud catalog
-        and stock state.
+        Reprocesses the saved offline operation using the latest Central Office
+        catalog and stock state.
       </p>
       {error ? (
         <Alert
           variant="danger"
-          title="Retry failed"
+          title={error.title ?? 'Retry failed'}
           supportRef={error.supportRef}
         >
           {error.message}

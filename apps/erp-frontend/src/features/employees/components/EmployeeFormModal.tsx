@@ -1,34 +1,36 @@
-import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Modal } from '../../../components/ui/Modal';
 import type { Branch } from '../../../features/branches';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import type { Employee } from '../../../types/api';
 import { useEmployeeForm } from '../hooks/useEmployeeForm';
 import { EmployeeDeactivateConfirmModal } from './EmployeeDeactivateConfirmModal';
 import { EmployeeFormFields } from './EmployeeFormFields';
+
 export interface EmployeeFormModalProps {
   open: boolean;
   employee: Employee | null;
   branches: readonly Branch[];
   isBranchesLoading: boolean;
   isBranchesError: boolean;
+  branchesError?: ErrorFeedback | null;
   isRetryingBranches?: boolean;
   onRetryBranches: () => void;
   onClose: () => void;
 }
-
-type EmployeeFormModalContentProps = Omit<EmployeeFormModalProps, 'open'>;
 
 function EmployeeFormModalContent({
   employee,
   branches,
   isBranchesLoading,
   isBranchesError,
+  branchesError = null,
   isRetryingBranches = false,
   onRetryBranches,
   onClose,
-}: EmployeeFormModalContentProps) {
+}: Omit<EmployeeFormModalProps, 'open'>) {
   const form = useEmployeeForm({
     employee,
     branches,
@@ -44,9 +46,7 @@ function EmployeeFormModalContent({
         isPending={form.isPending}
         errorMessage={form.submitError}
         onCancel={form.cancelDeactivate}
-        onConfirm={() => {
-          void form.confirmDeactivate();
-        }}
+        onConfirm={() => void form.confirmDeactivate()}
       />
     );
   }
@@ -55,6 +55,7 @@ function EmployeeFormModalContent({
     <Modal
       size="lg"
       open
+      closeDisabled={form.isPending}
       onClose={form.handleClose}
       eyebrow={form.isEdit ? 'Employee register' : 'New employee'}
       title={employee ? `Edit ${employee.full_name}` : 'Add employee'}
@@ -84,20 +85,33 @@ function EmployeeFormModalContent({
         className="flex flex-col gap-4"
         noValidate
       >
-        <ErrorAlert title="Could not save employee" error={form.submitError} />
+        <ErrorAlert
+          title={form.submitError?.title ?? 'Could not save employee'}
+          error={form.submitError}
+        />
 
         {isBranchesError ? (
-          <Alert variant="warning" title="Branches unavailable">
+          <Alert
+            variant="warning"
+            title={branchesError?.title ?? 'Branches unavailable'}
+            supportRef={branchesError?.supportRef}
+          >
             <div className="flex items-center justify-between gap-3">
-              <span>Home branch options could not be loaded.</span>
-              <Button
-                variant="secondary"
-                onClick={onRetryBranches}
-                disabled={isRetryingBranches}
-                isLoading={isRetryingBranches}
-              >
-                Retry
-              </Button>
+              <span>
+                {branchesError?.message ??
+                  'Home branch options could not be loaded.'}
+              </span>
+              {branchesError?.isRetryable !== false ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onRetryBranches}
+                  disabled={isRetryingBranches}
+                  isLoading={isRetryingBranches}
+                >
+                  Retry
+                </Button>
+              ) : null}
             </div>
           </Alert>
         ) : null}
@@ -119,30 +133,12 @@ function EmployeeFormModalContent({
   );
 }
 
-export function EmployeeFormModal({
-  open,
-  employee,
-  branches,
-  isBranchesLoading,
-  isBranchesError,
-  isRetryingBranches = false,
-  onRetryBranches,
-  onClose,
-}: EmployeeFormModalProps) {
-  if (!open) {
-    return null;
-  }
-
+export function EmployeeFormModal({ open, ...props }: EmployeeFormModalProps) {
+  if (!open) return null;
   return (
     <EmployeeFormModalContent
-      key={employee?.employee_id ?? 'new'}
-      employee={employee}
-      branches={branches}
-      isBranchesLoading={isBranchesLoading}
-      isBranchesError={isBranchesError}
-      isRetryingBranches={isRetryingBranches}
-      onRetryBranches={onRetryBranches}
-      onClose={onClose}
+      key={props.employee?.employee_id ?? 'new'}
+      {...props}
     />
   );
 }

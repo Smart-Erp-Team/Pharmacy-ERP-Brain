@@ -424,6 +424,14 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("organization_id");
 
+                    b.Property<DateTimeOffset?>("PreviousRuntimeCredentialExpiresAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("previous_runtime_credential_expires_at");
+
+                    b.Property<byte[]>("PreviousRuntimeCredentialHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("previous_runtime_credential_hash");
+
                     b.Property<DateTimeOffset?>("RuntimeCredentialExpiresAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("runtime_credential_expires_at");
@@ -452,7 +460,14 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OrganizationId", "BranchId", "ExpiresAt");
 
-                    b.ToTable("BRANCH_ENROLLMENT", "identity");
+                    b.HasIndex(new[] { "PreviousRuntimeCredentialHash" }, "IX_BRANCH_ENROLLMENT_previous_runtime_credential_hash")
+                        .IsUnique()
+                        .HasFilter("previous_runtime_credential_hash IS NOT NULL");
+
+                    b.ToTable("BRANCH_ENROLLMENT", "identity", t =>
+                        {
+                            t.HasCheckConstraint("CK_BRANCH_ENROLLMENT_previous_credential_consistency", "(previous_runtime_credential_hash IS NULL) = (previous_runtime_credential_expires_at IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("PharmacyERP.Domain.Entities.Identity.Employee", b =>
@@ -1233,6 +1248,12 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("operation_id");
 
+                    b.Property<bool>("AutoParked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("auto_parked");
+
                     b.Property<Guid>("BranchId")
                         .HasColumnType("uuid")
                         .HasColumnName("branch_id");
@@ -1241,9 +1262,26 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("branch_sequence");
 
+                    b.PrimitiveCollection<string[]>("DependencyKeys")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("dependency_keys")
+                        .HasDefaultValueSql("ARRAY[]::text[]");
+
+                    b.Property<bool>("IsDependencyOpaque")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_dependency_opaque");
+
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid")
                         .HasColumnName("organization_id");
+
+                    b.Property<DateTimeOffset?>("ParkedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("parked_at");
 
                     b.Property<string>("Payload")
                         .IsRequired()
@@ -1281,9 +1319,16 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                     b.HasIndex("OrganizationId", "BranchId", "BranchSequence")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "DependencyKeys" }, "IX_SYNC_INBOX_dependency_keys");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "DependencyKeys" }, "IX_SYNC_INBOX_dependency_keys"), "gin");
+
+                    b.HasIndex(new[] { "OrganizationId", "BranchId", "BranchSequence" }, "IX_SYNC_INBOX_org_branch_parked")
+                        .HasFilter("processing_status IN ('CONFLICT', 'PARKED', 'FAILED')");
+
                     b.ToTable("SYNC_INBOX", "integration", t =>
                         {
-                            t.HasCheckConstraint("CK_SYNC_INBOX_processing_status", "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED', 'DISCARDED')");
+                            t.HasCheckConstraint("CK_SYNC_INBOX_processing_status", "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED', 'DISCARDED', 'PARKED')");
 
                             t.HasCheckConstraint("CK_SYNC_INBOX_result_code", "result_code IS NULL OR result_code IN ('APPLIED', 'CONFLICT', 'FAILED')");
 
@@ -1328,6 +1373,10 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("organization_id");
 
+                    b.Property<DateTimeOffset?>("ParkedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("parked_at");
+
                     b.Property<string>("Payload")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -1360,11 +1409,13 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex(new[] { "OrganizationId", "BranchId", "BranchSequence" }, "IX_SYNC_OUTBOX_pending_org_branch_seq")
-                        .HasFilter("synced_at IS NULL");
+                        .HasFilter("synced_at IS NULL AND parked_at IS NULL");
 
                     b.ToTable("SYNC_OUTBOX", "integration", t =>
                         {
                             t.HasCheckConstraint("CK_SYNC_OUTBOX_operation_type", "operation_type IN ('COMPLETE_SALES_ORDER', 'POST_SALES_RETURN', 'POST_INVENTORY_ADJUSTMENT', 'RECEIVE_PURCHASE_ORDER', 'CANCEL_REMAINING_PURCHASE_ORDER', 'POST_VENDOR_RETURN', 'SETTLE_SALES_RETURN_REFUND')");
+
+                            t.HasCheckConstraint("CK_SYNC_OUTBOX_parked_not_synced", "NOT (synced_at IS NOT NULL AND parked_at IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_SYNC_OUTBOX_sequence_and_retry", "branch_sequence > 0 AND payload_version > 0 AND retry_count >= 0");
                         });

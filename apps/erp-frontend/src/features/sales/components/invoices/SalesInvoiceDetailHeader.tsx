@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react';
 import { SalesPrintButton } from '../SalesPrintButton';
 import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { useReturnWindowStart } from '../../hooks/useSalesBusinessDate';
@@ -7,6 +8,7 @@ import { Badge } from '../../../../components/ui/Badge';
 import { PageHeading } from '../../../../components/ui/PageHeading';
 import type { NormalizedSalesInvoice } from '../../../../types/api';
 import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
+import { createDetailReturnState } from '../../../../lib/navigationState';
 import {
   formatPaymentStatusLabel,
   getInvoiceStatusBadgeVariant,
@@ -17,6 +19,8 @@ export interface SalesInvoiceDetailHeaderProps {
   invoice: NormalizedSalesInvoice;
   branchLabel: string;
   invoicesPath: string;
+  backLabel?: string;
+  currentInvoicePath?: string;
   orderDetailPath: string;
   createReturnPath: string | null;
 }
@@ -25,6 +29,8 @@ export function SalesInvoiceDetailHeader({
   invoice,
   branchLabel,
   invoicesPath,
+  backLabel = 'Back to invoices',
+  currentInvoicePath,
   orderDetailPath,
   createReturnPath,
 }: SalesInvoiceDetailHeaderProps) {
@@ -38,7 +44,6 @@ export function SalesInvoiceDetailHeader({
     Boolean(createReturnPath) && !isOutsideWindow && !isFullyRefunded;
   return (
     <PageHeading
-      eyebrow="Sales & POS"
       title={invoice.invoice_no}
       copyLabel="invoice number"
       description={`${branchLabel} · Currency ${invoice.currency_code}`}
@@ -63,10 +68,16 @@ export function SalesInvoiceDetailHeader({
             to={invoicesPath}
             className={buttonVariants({ variant: 'secondary' })}
           >
-            Back to invoices
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            {backLabel}
           </Link>
           <Link
             to={orderDetailPath}
+            state={
+              currentInvoicePath
+                ? createDetailReturnState(currentInvoicePath, 'Back to Invoice')
+                : undefined
+            }
             className={buttonVariants({ variant: 'secondary' })}
           >
             View source order

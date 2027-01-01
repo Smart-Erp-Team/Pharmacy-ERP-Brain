@@ -46,7 +46,7 @@ export const employeeFormSchema = z.object({
     .min(1, 'Home branch is required')
     .refine(
       (value) => value === '' || z.guid().safeParse(value).success,
-      'Home branch must be a valid UUID'
+      'Please select a valid home branch'
     ),
   employee_no: z
     .string()
@@ -74,7 +74,7 @@ export const employeeFormSchema = z.object({
     .min(1, 'Hire date is required')
     .refine(
       (value) => value === '' || isValidIsoDate(value),
-      'Hire date must be a valid YYYY-MM-DD date'
+      'Enter a valid hire date'
     ),
   is_active: z.boolean(),
   address: addressSchema,

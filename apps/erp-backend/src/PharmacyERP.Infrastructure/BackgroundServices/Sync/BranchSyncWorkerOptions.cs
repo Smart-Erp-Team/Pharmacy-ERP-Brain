@@ -87,6 +87,31 @@ public sealed class BranchSyncWorkerOptions
     /// </summary>
     public TimeSpan ConflictReprobeInterval { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// Fallback runtime credential lifetime used by BranchLocal when evaluating sliding refresh windows
+    /// on legacy persisted state files that predate <c>credential_issued_at_utc</c>.
+    /// Defaults to <c>30 days</c>, clamped to [1 hour, 365 days].
+    /// </summary>
+    public TimeSpan RuntimeCredentialLifetime { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// Remaining lifetime fraction at or below which BranchLocal proactively rotates its dynamic
+    /// runtime credential via <c>POST /api/v1/sync/credential/refresh</c>. Defaults to <c>0.5</c>.
+    /// </summary>
+    public double RuntimeCredentialRefreshWindowRatio { get; set; } = 0.5d;
+
+    /// <summary>
+    /// Initial backoff delay applied by the background worker when Cloud returns <c>401 UNAUTHORIZED</c>.
+    /// Defaults to <c>60 seconds</c>.
+    /// </summary>
+    public TimeSpan AuthFailureBaseBackoff { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Maximum backoff ceiling applied by the background worker during persistent <c>401 UNAUTHORIZED</c>
+    /// states until an admin re-authorizes the terminal. Defaults to <c>300 seconds</c>.
+    /// </summary>
+    public TimeSpan AuthFailureMaxBackoff { get; set; } = TimeSpan.FromSeconds(300);
+
     public int GetEffectivePushBatchSize() => Math.Clamp(PushBatchSize <= 0 ? 25 : PushBatchSize, 1, 100);
 
     public int GetEffectivePullPageSize() => Math.Clamp(PullPageSize <= 0 ? 100 : PullPageSize, 1, 200);
@@ -107,4 +132,45 @@ public sealed class BranchSyncWorkerOptions
 
     public TimeSpan GetEffectiveConflictReprobeInterval() =>
         ConflictReprobeInterval >= TimeSpan.Zero ? ConflictReprobeInterval : TimeSpan.FromSeconds(30);
+
+    public TimeSpan GetEffectiveRuntimeCredentialLifetime()
+    {
+        if (RuntimeCredentialLifetime <= TimeSpan.Zero)
+        {
+            return TimeSpan.FromDays(30);
+        }
+
+        if (RuntimeCredentialLifetime < TimeSpan.FromHours(1))
+        {
+            return TimeSpan.FromHours(1);
+        }
+
+        return RuntimeCredentialLifetime > TimeSpan.FromDays(365)
+            ? TimeSpan.FromDays(365)
+            : RuntimeCredentialLifetime;
+    }
+
+    public double GetEffectiveRefreshWindowRatio()
+    {
+        if (double.IsNaN(RuntimeCredentialRefreshWindowRatio)
+            || double.IsInfinity(RuntimeCredentialRefreshWindowRatio)
+            || RuntimeCredentialRefreshWindowRatio <= 0d
+            || RuntimeCredentialRefreshWindowRatio >= 1d)
+        {
+            return 0.5d;
+        }
+
+        return Math.Clamp(RuntimeCredentialRefreshWindowRatio, 0.05d, 0.95d);
+    }
+
+    public TimeSpan GetEffectiveAuthFailureBaseBackoff()
+        => AuthFailureBaseBackoff > TimeSpan.Zero ? AuthFailureBaseBackoff : TimeSpan.FromSeconds(60);
+
+    public TimeSpan GetEffectiveAuthFailureMaxBackoff()
+    {
+        var baseDelay = GetEffectiveAuthFailureBaseBackoff();
+        return AuthFailureMaxBackoff >= baseDelay
+            ? AuthFailureMaxBackoff
+            : TimeSpan.FromSeconds(Math.Max(300d, baseDelay.TotalSeconds));
+    }
 }

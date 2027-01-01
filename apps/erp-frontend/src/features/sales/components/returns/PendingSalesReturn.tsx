@@ -2,6 +2,10 @@ import { type ErrorFeedback } from '../../../../lib/api/errorFormatting';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import type { PosPendingAttemptRecord } from '../../../../lib/api/posSessionStorage';
+import {
+  getReturnDispositionLabel,
+  humanizeEnumCode,
+} from '../../../../lib/formatters/enumLabels';
 import type {
   CreateSalesReturnRequest,
   NormalizedSalesInvoice,
@@ -61,7 +65,7 @@ export function PendingSalesReturn({
         {payload ? (
           <>
             <p>
-              Reason: {payload.reason_code}. Cash refund:{' '}
+              Reason: {humanizeEnumCode(payload.reason_code)}. Cash refund:{' '}
               {payload.issue_cash_refund === false ? 'No' : 'Yes'}.
             </p>
             <ul>
@@ -69,8 +73,9 @@ export function PendingSalesReturn({
                 <li key={`${line.invoice_line_id}-${index}`}>
                   {invoice.lines.find(
                     (sold) => sold.invoice_line_id === line.invoice_line_id
-                  )?.product_name ?? line.invoice_line_id}{' '}
-                  · {formatPendingLineQty(line, invoice)} · {line.disposition}
+                  )?.product_name ?? `Line ${index + 1}`}{' '}
+                  · {formatPendingLineQty(line, invoice)} ·{' '}
+                  {getReturnDispositionLabel(line.disposition)}
                 </li>
               ))}
             </ul>

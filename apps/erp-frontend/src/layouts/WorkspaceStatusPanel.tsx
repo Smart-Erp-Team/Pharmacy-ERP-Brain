@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   ArrowLeftRight,
+  KeyRound,
   RefreshCw,
   Settings,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ export interface WorkspaceStatusPanelProps {
   canOpenSettings: boolean;
   canReviewSyncIssues: boolean;
   canSwitchWorkspace: boolean;
+  authFailed?: boolean;
   conflictCount: number;
   isSyncing: boolean;
   isSwitching: boolean;
@@ -35,6 +37,7 @@ export function WorkspaceStatusPanel({
   canOpenSettings,
   canReviewSyncIssues,
   canSwitchWorkspace,
+  authFailed = false,
   conflictCount,
   isSyncing,
   isSwitching,
@@ -51,7 +54,7 @@ export function WorkspaceStatusPanel({
       id={popoverId}
       role="dialog"
       aria-label="Workspace status and actions"
-      className="border-border bg-surface absolute top-full right-0 z-30 mt-2 w-72 rounded-md border p-3 shadow-md"
+      className="border-border bg-surface absolute top-full right-0 z-30 mt-2 w-72 rounded-lg border p-3.5 shadow-md"
     >
       <div className="border-border flex flex-col gap-1 border-b pb-2.5">
         <div className="flex items-center gap-2">
@@ -59,7 +62,10 @@ export function WorkspaceStatusPanel({
             aria-hidden="true"
             className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`}
           />
-          <span className="text-body-sm text-text truncate font-semibold">
+          <span
+            className="text-body-sm text-text truncate font-semibold"
+            title={heading}
+          >
             {heading}
           </span>
         </div>
@@ -86,7 +92,6 @@ export function WorkspaceStatusPanel({
               Sync Now
             </Button>
           ) : null}
-
           {canReviewSyncIssues ? (
             <Button
               variant={conflictCount > 0 ? 'primary' : 'secondary'}
@@ -103,22 +108,24 @@ export function WorkspaceStatusPanel({
                 : 'Review Sync Issues'}
             </Button>
           ) : null}
-
           {canOpenSettings ? (
             <Button
-              variant="ghost"
+              variant={authFailed ? 'primary' : 'ghost'}
               size="sm"
               fullWidth
               className="justify-start"
               leadingIcon={
-                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                authFailed ? (
+                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                )
               }
               onClick={onOpenSettings}
             >
-              Terminal Settings
+              {authFailed ? 'Re-authorize Terminal' : 'Terminal Settings'}
             </Button>
           ) : null}
-
           {canSwitchWorkspace ? (
             <Button
               variant="ghost"

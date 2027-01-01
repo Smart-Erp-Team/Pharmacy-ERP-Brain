@@ -1,16 +1,19 @@
 import { Building2 } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
-import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Select } from '../../../components/ui/Select';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import type { InventoryBranchOption } from '../hooks/useInventoryBranchState';
 
 export interface InventoryBranchBarProps {
   branchId: string;
   branchOptions: readonly InventoryBranchOption[];
   isLoading: boolean;
+  isRetrying?: boolean;
   error: string | null;
+  errorFeedback?: ErrorFeedback | null;
   supportRef?: string;
   onSelectBranch: (branchId: string) => void;
   onRetry: () => void;
@@ -20,7 +23,9 @@ export function InventoryBranchBar({
   branchId,
   branchOptions,
   isLoading,
+  isRetrying = false,
   error,
+  errorFeedback,
   supportRef,
   onSelectBranch,
   onRetry,
@@ -60,19 +65,16 @@ export function InventoryBranchBar({
         </div>
       </div>
 
-      {error ? (
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <Alert
-            variant="danger"
+      {errorFeedback || error ? (
+        <div className="mt-3">
+          <ErrorAlert
             title="Could not load branches"
-            supportRef={supportRef}
-            className="flex-1"
-          >
-            {error}
-          </Alert>
-          <Button variant="secondary" onClick={onRetry}>
-            Retry
-          </Button>
+            error={
+              errorFeedback ?? (error ? { message: error, supportRef } : null)
+            }
+            isRetrying={isRetrying}
+            onRetry={onRetry}
+          />
         </div>
       ) : null}
 

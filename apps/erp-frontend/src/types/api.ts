@@ -151,6 +151,8 @@ export type SyncDeliveryOutcome = ApiSchemas['SyncDeliveryOutcome'];
 export type SyncProcessingStatus = ApiSchemas['SyncProcessingStatus'];
 export type SyncResultCode = ApiSchemas['SyncResultCode'];
 export type SyncConflictStatusFilter = ApiSchemas['SyncConflictStatusFilter'];
+export type SyncOperationStatusLookupOutcome =
+  ApiSchemas['SyncOperationStatusLookupOutcome'];
 export type SyncReconciliationStatus = ApiSchemas['SyncReconciliationStatus'];
 export type SyncOperationReconciliationState =
   ApiSchemas['SyncOperationReconciliationState'];
@@ -166,6 +168,8 @@ export type InventoryStockStatusFilter =
 export type UpdateEmployeeRequest = ApiSchemas['UpdateEmployeeRequest'];
 export type ChangePasswordRequest = ApiSchemas['ChangePasswordRequest'];
 export type ActivateLocalNodeRequest = ApiSchemas['ActivateLocalNodeRequest'];
+export type ReauthorizeLocalNodeRequest =
+  ApiSchemas['ReauthorizeLocalNodeRequest'];
 export type SalesOrderLineRequest = ApiSchemas['SalesOrderLineRequest'];
 export type CreateSalesOrderRequest = ApiSchemas['CreateSalesOrderRequest'];
 export type ReplaceSalesOrderLinesRequest =
@@ -193,6 +197,7 @@ export type SettleSalesReturnRefundRequest = Omit<
 > &
   Partial<Pick<ApiSchemas['SettleSalesReturnRefundRequest'], 'refund_method'>>;
 export type RetrySyncOperationRequest = ApiSchemas['RetrySyncOperationRequest'];
+export type ParkSyncOperationRequest = ApiSchemas['ParkSyncOperationRequest'];
 export type DiscardSyncOperationRequest =
   ApiSchemas['DiscardSyncOperationRequest'];
 export type ResolveSyncReconciliationRequest =
@@ -290,6 +295,8 @@ export type EligibleReturnApproverDto = ApiSchemas['EligibleReturnApproverDto'];
 export type SalesInvoicesSummaryDto = ApiSchemas['SalesInvoicesSummaryDto'];
 export type ResolvedBarcodeDto = ApiSchemas['ResolvedBarcodeDto'];
 export type ActivateLocalNodeResponse = ApiSchemas['ActivateLocalNodeResponse'];
+export type ReauthorizeLocalNodeResponse =
+  ApiSchemas['ReauthorizeLocalNodeResponse'];
 export type LocalNodeStatusDto = ApiSchemas['LocalNodeStatusDto'];
 export type LocalNodeSyncNowResponse = ApiSchemas['LocalNodeSyncNowResponse'];
 export type LocalNodeResetResponse = ApiSchemas['LocalNodeResetResponse'];
@@ -310,6 +317,7 @@ export type SyncConflictItemDtoPagedResult =
   ApiSchemas['SyncConflictItemDtoPagedResult'];
 export type SyncDiscardOperationResponse =
   ApiSchemas['SyncDiscardOperationResponse'];
+export type SyncParkOperationResponse = ApiSchemas['SyncParkOperationResponse'];
 export type SyncConflictReconciliationDto =
   ApiSchemas['SyncConflictReconciliationDto'];
 export type SyncConflictReconciliationDtoPagedResult =
@@ -490,6 +498,8 @@ export type NormalizedResolvedBarcode = Required<
 };
 export type NormalizedActivateLocalNodeResult =
   Required<ActivateLocalNodeResponse>;
+export type NormalizedReauthorizeLocalNodeResult =
+  Required<ReauthorizeLocalNodeResponse>;
 export type NormalizedLocalNodeStatus = Required<LocalNodeStatusDto>;
 export type NormalizedLocalNodeSyncNowResult =
   Required<LocalNodeSyncNowResponse>;
@@ -503,6 +513,8 @@ export type NormalizedSyncConflictItem = Required<
 };
 export type NormalizedSyncDiscardOperationResponse =
   Required<SyncDiscardOperationResponse>;
+export type NormalizedSyncParkOperationResponse =
+  Required<SyncParkOperationResponse>;
 export type NormalizedSyncConflictReconciliation =
   Required<SyncConflictReconciliationDto>;
 
@@ -562,6 +574,7 @@ export type EligibleReturnApprover = NormalizedEligibleReturnApprover;
 export type SalesInvoicesSummary = NormalizedSalesInvoicesSummary;
 export type ResolvedBarcode = NormalizedResolvedBarcode;
 export type ActivateLocalNodeResult = NormalizedActivateLocalNodeResult;
+export type ReauthorizeLocalNodeResult = NormalizedReauthorizeLocalNodeResult;
 export type LocalNodeStatus = NormalizedLocalNodeStatus;
 export type LocalNodeSyncNowResult = NormalizedLocalNodeSyncNowResult;
 export type LocalNodeResetResult = NormalizedLocalNodeResetResult;

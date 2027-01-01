@@ -1,7 +1,5 @@
 import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-  errorFeedback,
+  queryErrorFeedback,
   type ErrorFeedback,
 } from '../../../lib/api/errorFormatting';
 import { useQueryClient } from '@tanstack/react-query';
@@ -9,13 +7,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from '../../../lib/toast';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
-import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
 } from '../../../lib/api/pagination';
 import {
   getProtectedOrgAdminEmployeeIds,
@@ -23,6 +25,7 @@ import {
 } from '../../../lib/usersCache';
 import type { Employee } from '../../../types/api';
 import type { EmployeeStatusFilter } from '../components/EmployeesFilterBar';
+import { formatEmployeeActionError } from '../schemas/employeeErrorMapper';
 import { useEmployeesQuery, useUpdateEmployeeMutation } from './useEmployees';
 
 export interface UseEmployeesPageStateOptions {
@@ -33,16 +36,20 @@ export function useEmployeesPageState(
   options: UseEmployeesPageStateOptions = {}
 ) {
   const queryClient = useQueryClient();
-  const { currentUser, runtime, can } = useAuth();
+  const { currentUser, runtime, branchScope, can } = useAuth();
   const canWrite = runtime === 'Cloud';
-  const canReadOrgAdmins = canWrite && can('user:admin');
+  const canReadOrgAdmins =
+    canWrite && can('user:admin') && branchScope === 'ALL';
   const currentEmployeeId = currentUser?.employee_id?.toLowerCase() ?? null;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [branchFilter, setBranchFilter] = useState('');
   const [statusFilter, setStatusFilter] =
     useState<EmployeeStatusFilter>('active');
-  const debouncedSearch = useDebouncedValue(searchTerm.trim());
+  const debouncedSearch = useDebouncedValue(
+    searchTerm.trim(),
+    DEFAULT_DEBOUNCE_DELAY_MS
+  );
   const scopeKey = `${debouncedSearch}|${branchFilter}|${statusFilter}`;
   const [paging, setPaging] = useState<{ scope: string; page: number }>({
     scope: scopeKey,
@@ -66,21 +73,23 @@ export function useEmployeesPageState(
     employee: Employee | null;
   }>({ open: false, employee: null });
   const [togglingEmployeeIds, setTogglingEmployeeIds] = useState<string[]>([]);
-  const [pendingDeactivateEmployee, setPendingDeactivateEmployee] =
-    useState<Employee | null>(null);
-  const [deactivateError, setDeactivateError] = useState<ErrorFeedback | null>(
-    null
-  );
+  const [pendingStatusChange, setPendingStatusChange] = useState<{
+    employee: Employee;
+    nextActive: boolean;
+  } | null>(null);
+  const [statusChangeError, setStatusChangeError] =
+    useState<ErrorFeedback | null>(null);
 
   const branchesQuery = useAllBranchesQuery({
     include_inactive: true,
   });
 
+  const isInactiveOnly = statusFilter === 'inactive';
   const employeesQuery = useEmployeesQuery({
-    page: effectivePage,
-    page_size: DEFAULT_PAGE_SIZE,
+    page: isInactiveOnly ? DEFAULT_PAGE : effectivePage,
+    page_size: isInactiveOnly ? MAX_PAGE_SIZE : DEFAULT_PAGE_SIZE,
     branch_id: branchFilter || undefined,
-    include_inactive: statusFilter === 'all',
+    include_inactive: statusFilter !== 'active',
     search: debouncedSearch || undefined,
   });
   const isUpdating = useDelayedLoading(employeesQuery.isPlaceholderData);
@@ -110,10 +119,30 @@ export function useEmployeesPageState(
     return branchLabels.get(branchId) ?? 'Branch unavailable';
   };
 
-  const employees = employeesQuery.data?.items ?? [];
-  const totalCount = employeesQuery.data?.total_count ?? null;
-  const pageSize = employeesQuery.data?.page_size ?? DEFAULT_PAGE_SIZE;
-  const hasNextPage = hasNextNumberedPage(employeesQuery.data);
+  const rawEmployees = useMemo(
+    () => employeesQuery.data?.items ?? [],
+    [employeesQuery.data?.items]
+  );
+  const inactiveEmployees = useMemo(
+    () => (isInactiveOnly ? rawEmployees.filter((e) => !e.is_active) : []),
+    [isInactiveOnly, rawEmployees]
+  );
+  const employees = useMemo(() => {
+    if (!isInactiveOnly) return rawEmployees;
+    const start = (effectivePage - 1) * DEFAULT_PAGE_SIZE;
+    return inactiveEmployees.slice(start, start + DEFAULT_PAGE_SIZE);
+  }, [effectivePage, inactiveEmployees, isInactiveOnly, rawEmployees]);
+  const totalCount = isInactiveOnly
+    ? employeesQuery.data
+      ? inactiveEmployees.length
+      : null
+    : (employeesQuery.data?.total_count ?? null);
+  const pageSize = isInactiveOnly
+    ? DEFAULT_PAGE_SIZE
+    : (employeesQuery.data?.page_size ?? DEFAULT_PAGE_SIZE);
+  const hasNextPage = isInactiveOnly
+    ? effectivePage * DEFAULT_PAGE_SIZE < inactiveEmployees.length
+    : hasNextNumberedPage(employeesQuery.data);
   const orgAdminsQuery = useProtectedOrgAdminEmployeeIdsQuery({
     enabled: canReadOrgAdmins,
   });
@@ -182,12 +211,10 @@ export function useEmployeesPageState(
     });
   };
 
-  const handleStatusChange = (nextValue: string) => {
-    const nextFilter: EmployeeStatusFilter =
-      nextValue === 'all' ? 'all' : 'active';
-    setStatusFilter(nextFilter);
+  const handleStatusChange = (nextValue: EmployeeStatusFilter) => {
+    setStatusFilter(nextValue);
     setPaging({
-      scope: `${debouncedSearch}|${branchFilter}|${nextFilter}`,
+      scope: `${debouncedSearch}|${branchFilter}|${nextValue}`,
       page: DEFAULT_PAGE,
     });
   };
@@ -212,10 +239,7 @@ export function useEmployeesPageState(
     setPaging({ scope: scopeKey, page: nextPage });
   };
 
-  const handleToggleActive = async (
-    employee: Employee,
-    nextActive: boolean
-  ) => {
+  const requestStatusChange = (employee: Employee, nextActive: boolean) => {
     if (!canWrite || togglingEmployeeIds.includes(employee.employee_id)) {
       return;
     }
@@ -223,18 +247,30 @@ export function useEmployeesPageState(
       if (getEmployeeProtectionReason(employee)) {
         return;
       }
-      setDeactivateError(null);
-      setPendingDeactivateEmployee(employee);
+    }
+    setStatusChangeError(null);
+    setPendingStatusChange({ employee, nextActive });
+  };
+
+  const confirmStatusChange = async () => {
+    if (!canWrite || !pendingStatusChange) {
       return;
     }
-
-    setTogglingEmployeeIds((prev) => [...prev, employee.employee_id]);
+    const { employee: target, nextActive } = pendingStatusChange;
+    if (!nextActive && getEmployeeProtectionReason(target) !== null) {
+      return;
+    }
+    if (togglingEmployeeIds.includes(target.employee_id)) {
+      return;
+    }
+    setStatusChangeError(null);
+    setTogglingEmployeeIds((prev) => [...prev, target.employee_id]);
     try {
       await updateEmployeeMutation.mutateAsync({
-        employeeId: employee.employee_id,
+        employeeId: target.employee_id,
         payload: { is_active: nextActive },
       });
-      if (!employee.is_active && nextActive) {
+      if (!target.is_active && nextActive) {
         toast.success(
           'Employee reactivated. Re-enable their login in Login Accounts if needed.',
           options.onGoToLoginAccounts
@@ -247,45 +283,18 @@ export function useEmployeesPageState(
             : undefined
         );
       } else {
-        toast.success(`${employee.full_name} marked inactive`);
+        toast.success(`${target.full_name} marked inactive`);
       }
+      setPendingStatusChange(null);
     } catch (error) {
-      toast.error(
-        formatApiErrorMessage(error, 'Unable to update employee status.'),
-        { supportRef: getServerSupportTraceId(error) }
+      setStatusChangeError(
+        formatEmployeeActionError(error, 'Unable to update employee status.', {
+          isDeactivating: !nextActive,
+          defaultTitle: nextActive
+            ? 'Could not restore employee'
+            : 'Could not deactivate employee',
+        })
       );
-    } finally {
-      setTogglingEmployeeIds((prev) =>
-        prev.filter((id) => id !== employee.employee_id)
-      );
-    }
-  };
-
-  const confirmDeactivateEmployee = async () => {
-    if (
-      !canWrite ||
-      !pendingDeactivateEmployee ||
-      getEmployeeProtectionReason(pendingDeactivateEmployee) !== null ||
-      togglingEmployeeIds.includes(pendingDeactivateEmployee.employee_id)
-    ) {
-      return;
-    }
-    const target = pendingDeactivateEmployee;
-    setDeactivateError(null);
-    setTogglingEmployeeIds((prev) => [...prev, target.employee_id]);
-    try {
-      await updateEmployeeMutation.mutateAsync({
-        employeeId: target.employee_id,
-        payload: { is_active: false },
-      });
-      toast.success(`${target.full_name} marked inactive`);
-      setPendingDeactivateEmployee(null);
-    } catch (error) {
-      const message = formatApiErrorMessage(
-        error,
-        'Unable to update employee status.'
-      );
-      setDeactivateError(errorFeedback(error, message));
     } finally {
       setTogglingEmployeeIds((prev) =>
         prev.filter((id) => id !== target.employee_id)
@@ -293,16 +302,30 @@ export function useEmployeesPageState(
     }
   };
 
-  const cancelDeactivateEmployee = () => {
+  const cancelStatusChange = () => {
     if (
-      pendingDeactivateEmployee &&
-      togglingEmployeeIds.includes(pendingDeactivateEmployee.employee_id)
+      pendingStatusChange &&
+      togglingEmployeeIds.includes(pendingStatusChange.employee.employee_id)
     ) {
       return;
     }
-    setPendingDeactivateEmployee(null);
-    setDeactivateError(null);
+    setPendingStatusChange(null);
+    setStatusChangeError(null);
   };
+
+  const queryError = employeesQuery.isError
+    ? queryErrorFeedback(employeesQuery.error, {
+        fallbackTitle: 'Could not load employees',
+        fallbackMessage: 'Unable to load employees.',
+      })
+    : null;
+
+  const branchesError = branchesQuery.isError
+    ? queryErrorFeedback(branchesQuery.error, {
+        fallbackTitle: 'Branches unavailable',
+        fallbackMessage: 'Home branch options could not be loaded.',
+      })
+    : null;
 
   return {
     canWrite,
@@ -317,21 +340,23 @@ export function useEmployeesPageState(
     getBranchLabel,
     getEmployeeProtectionReason,
     branchesQuery,
+    branchesError,
     employees,
     employeesQuery,
+    queryError,
     isUpdating,
     formModalState,
     setFormModalState,
     togglingEmployeeIds,
-    pendingDeactivateEmployee,
-    deactivateError,
+    pendingStatusChange,
+    statusChangeError,
     handleSearchChange,
     handleBranchChange,
     handleStatusChange,
     resetFilters,
     handlePageChange,
-    handleToggleActive,
-    confirmDeactivateEmployee,
-    cancelDeactivateEmployee,
+    requestStatusChange,
+    confirmStatusChange,
+    cancelStatusChange,
   };
 }

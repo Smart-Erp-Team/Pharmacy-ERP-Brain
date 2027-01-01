@@ -20,6 +20,7 @@ public sealed class SyncOutbox
     public string Payload { get; private set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? SyncedAt { get; private set; }
+    public DateTimeOffset? ParkedAt { get; private set; }
     public int RetryCount { get; private set; }
     public string? LastError { get; private set; }
 
@@ -88,12 +89,33 @@ public sealed class SyncOutbox
     }
 
     /// <summary>
-    /// Marks the outbox operation as acknowledged by Cloud and clears any prior retry error.
+    /// Marks the outbox operation as acknowledged by Cloud, clearing any parked marker and prior retry error.
     /// </summary>
     public void MarkSynced(DateTimeOffset syncedAt)
     {
         SyncedAt = syncedAt;
+        ParkedAt = null;
         LastError = null;
+    }
+
+    /// <summary>
+    /// Marks an unsynced outbox operation as parked on Cloud without incrementing <see cref="RetryCount"/>
+    /// so subsequent disjoint local operations can continue syncing while awaiting Cloud admin resolution.
+    /// Idempotent when already parked.
+    /// </summary>
+    public void MarkParked(DateTimeOffset parkedAt, string reason)
+    {
+        if (SyncedAt.HasValue)
+            throw new SyncDomainException("Cannot mark an outbox operation as parked after it has already been synced.");
+
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("Parked reason is required.", nameof(reason));
+
+        var trimmedReason = reason.Trim();
+        LastError = trimmedReason.Length > MaxLastErrorLength
+            ? trimmedReason[..MaxLastErrorLength]
+            : trimmedReason;
+        ParkedAt ??= parkedAt;
     }
 
     /// <summary>

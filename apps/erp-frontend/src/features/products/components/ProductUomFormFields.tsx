@@ -5,7 +5,7 @@ import { Input } from '../../../components/ui/Input';
 import { Toggle } from '../../../components/ui/Toggle';
 import type { ProductUom } from '../../../types/api';
 import type { UomBoolField, UomFormValues } from '../hooks/useProductUomForm';
-import { formatConversionFactor } from '../schemas/catalogDecimalUtils';
+import { formatConversionFactorDisplay } from '../schemas/catalogDecimalUtils';
 
 export interface ProductUomFormFieldsProps {
   uom: ProductUom | null;
@@ -20,27 +20,21 @@ export interface ProductUomFormFieldsProps {
   onToggleBool: (field: UomBoolField, next: boolean) => void;
 }
 
-export function ProductUomFormFields({
-  uom,
-  hasBaseUom,
-  isPending,
-  isBase,
-  isSellable,
-  isPurchasable,
-  isActive,
-  errors,
-  register,
-  onToggleBool,
-}: ProductUomFormFieldsProps) {
+export function ProductUomFormFields(p: ProductUomFormFieldsProps) {
+  const { uom, hasBaseUom, isPending, isBase, isSellable, errors, register } =
+    p;
   const isEdit = uom !== null;
+  const isConversionDisabled = isPending || (isEdit ? uom.is_base : isBase);
   const conversionField = (
     <Input
+      required={!isConversionDisabled}
+      data-autofocus={isEdit && !uom.is_base ? true : undefined}
       label="Conversion factor"
       type="text"
       inputMode="decimal"
       placeholder="10"
-      hint="Base unit is fixed at 1. The server may lock this unit after inventory or sales use, a non-cancelled purchase order or vendor return, or use as an active supplier catalog default."
-      disabled={isPending || (isEdit ? uom.is_base : isBase)}
+      hint="Base unit is fixed at 1. This unit may be locked after inventory, sales, or supplier order use."
+      disabled={isConversionDisabled}
       error={errors.conversion_to_base?.message}
       {...register('conversion_to_base')}
     />
@@ -59,7 +53,7 @@ export function ProductUomFormFields({
         description={description}
         checked={checked}
         disabled={disabled}
-        onChange={(v) => onToggleBool(name, v)}
+        onChange={(v) => p.onToggleBool(name, v)}
       />
       {errors[name]?.message && (
         <p role="alert" className="text-body-sm text-danger font-medium">
@@ -77,22 +71,22 @@ export function ProductUomFormFields({
             <div className="flex items-center gap-2">
               <Badge className="font-mono">{uom.uom_code}</Badge>
               <Badge variant={uom.is_base ? 'info' : 'neutral'}>
-                {uom.is_base ? 'Base unit' : 'Additional UOM'}
+                {uom.is_base ? 'Base unit' : 'Additional unit'}
               </Badge>
             </div>
-            <span className="text-body-sm text-text-secondary font-mono">
-              Factor: {formatConversionFactor(uom.conversion_to_base)}
+            <span className="text-body-sm text-text-secondary font-mono tabular-nums">
+              Factor: {formatConversionFactorDisplay(uom.conversion_to_base)}
             </span>
           </div>
           <Alert variant="info">
             {uom.is_base
               ? 'Base unit conversion factor is fixed at 1 and cannot be deactivated.'
-              : 'UOM code and base unit status cannot be changed here.'}
+              : 'Unit code and base unit status cannot be changed here.'}
           </Alert>
         </>
       ) : hasBaseUom ? (
         <Alert variant="info">
-          Additional UOM (non-base). Product already defines a base unit.
+          Additional unit (non-base). Product already defines a base unit.
         </Alert>
       ) : (
         toggleField('is_base', 'Base unit', isBase, isPending)
@@ -102,7 +96,9 @@ export function ProductUomFormFields({
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
-            label="UOM code"
+            required
+            data-autofocus
+            label="Unit code"
             placeholder="STRIP"
             maxLength={20}
             disabled={isPending}
@@ -114,6 +110,8 @@ export function ProductUomFormFields({
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
+          required
+          data-autofocus={isEdit && uom.is_base ? true : undefined}
           label="Display name"
           placeholder="Strip of 10"
           maxLength={50}
@@ -122,6 +120,7 @@ export function ProductUomFormFields({
           {...register('display_name')}
         />
         <Input
+          required={isSellable}
           label="Sale unit price (EGP)"
           type="text"
           inputMode="decimal"
@@ -132,15 +131,15 @@ export function ProductUomFormFields({
         />
       </div>
       {toggleField('is_sellable', 'Sellable', isSellable, isPending)}
-      {toggleField('is_purchasable', 'Purchasable', isPurchasable, isPending)}
+      {toggleField('is_purchasable', 'Purchasable', p.isPurchasable, isPending)}
       {uom &&
         toggleField(
           'is_active',
-          'Active UOM',
-          isActive,
+          'Active unit',
+          p.isActive,
           isPending || uom.is_base,
           uom.is_base
-            ? 'Base UOM cannot be deactivated.'
+            ? 'Base unit cannot be deactivated.'
             : 'Deactivate instead of deleting historical units.'
         )}
     </>

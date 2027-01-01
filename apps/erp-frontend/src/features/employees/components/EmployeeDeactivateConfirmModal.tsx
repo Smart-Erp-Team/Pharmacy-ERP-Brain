@@ -35,10 +35,11 @@ export function EmployeeDeactivateConfirmModal({
     <Modal
       size="sm"
       open
+      closeDisabled={isPending}
       onClose={handleClose}
       eyebrow="Confirm deactivation"
       title={`Deactivate ${employee.full_name}`}
-      icon={<TriangleAlert className="h-4 w-4" />}
+      icon={<TriangleAlert className="h-4 w-4" aria-hidden="true" />}
       footer={
         <>
           <Button
@@ -61,7 +62,7 @@ export function EmployeeDeactivateConfirmModal({
     >
       <div className="flex flex-col gap-4">
         <ErrorAlert
-          title="Could not deactivate employee"
+          title={errorMessage?.title ?? 'Could not deactivate employee'}
           error={errorMessage}
         />
 

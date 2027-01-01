@@ -1,8 +1,12 @@
-import { formatUtcTimestamp } from '../../../lib/dateUtils';
-import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
+import { buttonVariants } from '../../../components/ui/buttonStyles';
+import { formatUtcTimestamp } from '../../../lib/dateUtils';
+import {
+  formatBranchLabel,
+  formatNumericDisplay,
+} from '../../../lib/formatCurrencyAmount';
 import type { LocalNodeStatus } from '../../../types/api';
 
 export interface ActivateLocalNodeEnrolledCardProps {
@@ -18,7 +22,10 @@ export function ActivateLocalNodeEnrolledCard({
   loginPath,
   homePath,
 }: ActivateLocalNodeEnrolledCardProps) {
-  const branchSummary = `${status.branch_code ?? 'Unavailable'} - ${status.branch_name ?? 'Unavailable'}`;
+  const branchSummary = formatBranchLabel({
+    branch_code: status.branch_code,
+    name: status.branch_name,
+  });
   const destination = isAuthenticated
     ? { to: homePath, label: 'Back to workspace' }
     : { to: loginPath, label: 'Continue to sign in' };
@@ -39,20 +46,22 @@ export function ActivateLocalNodeEnrolledCard({
         </Badge>
       </div>
 
-      <dl className="border-border bg-background text-body-sm grid grid-cols-1 gap-2 rounded-md border p-3">
-        <div className="flex items-center justify-between gap-3">
+      <dl className="border-border bg-background/60 divide-border/70 text-body-sm divide-y rounded-md border px-3.5">
+        <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-text-muted">Connected branch</dt>
           <dd className="text-text text-right font-semibold">
             {branchSummary}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-text-muted">Pending updates</dt>
           <dd className="text-text font-sans font-semibold tabular-nums">
-            {status.pending_outbox_count}
+            {formatNumericDisplay(status.pending_outbox_count, {
+              maxDecimals: 0,
+            })}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-text-muted">Last full sync</dt>
           <dd className="text-text tabular-nums">
             {formatUtcTimestamp(status.last_bootstrap_at)}

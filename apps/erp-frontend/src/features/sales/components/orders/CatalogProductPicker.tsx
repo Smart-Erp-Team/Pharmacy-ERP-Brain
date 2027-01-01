@@ -6,6 +6,7 @@ import { Input } from '../../../../components/ui/Input';
 import { Pagination } from '../../../../components/ui/Pagination';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
+import { queryErrorFeedback } from '../../../../lib/api/errorFormatting';
 import { useCatalogPickerController } from '../../hooks/useCatalogPickerController';
 import type { PickedCatalogLineInput } from '../../schemas/salesOrderSchema';
 import { CatalogProductList } from './CatalogProductList';
@@ -30,6 +31,12 @@ export function CatalogProductPicker({
     !picker.productsQuery.isPending &&
     !picker.productsQuery.isError &&
     (picker.activeProducts.length > 0 || picker.page > 1 || picker.hasNextPage);
+  const catalogError = picker.productsQuery.isError
+    ? queryErrorFeedback(picker.productsQuery.error, {
+        fallbackTitle: 'Catalog search failed',
+        fallbackMessage: 'Unable to load active catalog products.',
+      })
+    : null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -75,16 +82,22 @@ export function CatalogProductPicker({
         ) : (
           <div aria-busy="true" className="min-h-24" />
         )
-      ) : picker.productsQuery.isError ? (
-        <Alert variant="danger" title="Catalog search failed">
+      ) : catalogError ? (
+        <Alert
+          variant="danger"
+          title={catalogError.title}
+          supportRef={catalogError.supportRef}
+        >
           <div className="flex items-center gap-2">
-            <span>Unable to load active catalog products.</span>
-            <Button
-              variant="secondary"
-              onClick={() => void picker.productsQuery.refetch()}
-            >
-              Retry
-            </Button>
+            <span>{catalogError.message}</span>
+            {catalogError.isRetryable ? (
+              <Button
+                variant="secondary"
+                onClick={() => void picker.productsQuery.refetch()}
+              >
+                Retry
+              </Button>
+            ) : null}
           </div>
         </Alert>
       ) : (

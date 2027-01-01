@@ -266,12 +266,31 @@ const isUnauthenticatedEnrollmentPath = (url: string | undefined): boolean => {
   );
 };
 
+/**
+ * BranchLocal re-authorization is AdminOnly (Bearer JWT) AND also proxies a
+ * single-use Cloud enrollment token. When the enrollment token is invalid,
+ * expired, or already used, the backend returns `401 UNAUTHORIZED` WITHOUT a
+ * `WWW-Authenticate: Bearer` challenge header. Only Bearer challenges mean the
+ * local JWT expired; enrollment-token 401s must surface inline without calling
+ * `/auth/refresh` or logging the Admin out.
+ */
+const isLocalNodeReauthorizePath = (url: string | undefined): boolean =>
+  normalizeApiPath(url).endsWith('/local-node/reauthorize');
+
+const hasBearerAuthChallenge = (
+  response: AxiosResponse | undefined
+): boolean => {
+  const challenge = getResponseHeader(response, 'www-authenticate');
+  return challenge !== null && /\bbearer\b/i.test(challenge);
+};
+
 const IDEMPOTENCY_EXEMPT_SUFFIXES = [
   '/auth/login',
   '/auth/refresh',
   '/auth/logout',
   '/branch-enrollment',
   '/local-node/activate',
+  '/local-node/reauthorize',
   '/local-node/sync-now',
   '/local-node/reset',
 ] as const;
@@ -327,7 +346,7 @@ export function createTraceparent(): string {
   return `00-${traceId}-${spanId}-01`;
 }
 
-const isDefinitiveRefreshFailure = (refreshError: unknown): boolean => {
+export const isDefinitiveRefreshFailure = (refreshError: unknown): boolean => {
   if (refreshError instanceof ApiClientError) {
     return true;
   }
@@ -445,6 +464,22 @@ const endExpiredSession = (targetNode?: ApiNodeTarget): void => {
     notifySessionEnd('expired', node);
   }
 };
+
+/**
+ * Shared single-flight Cloud access-token refresh helper exported for one-way
+ * consumption by `brainClient.ts` (zero circular imports).
+ */
+export function refreshCloudAccessToken(): Promise<string> {
+  return getRefreshedAccessToken('cloud');
+}
+
+/**
+ * Ends the active Cloud session once when ERP `/auth/refresh` definitively
+ * rejects the refresh token.
+ */
+export function endExpiredCloudSession(): void {
+  endExpiredSession('cloud');
+}
 
 const getResponseHeader = (
   response: AxiosResponse | undefined,
@@ -640,10 +675,15 @@ apiClient.interceptors.response.use(
 
     const originalRequest = error.config;
     const isUnauthorized = error.response?.status === 401;
+    const isReauthorizeEnrollmentToken401 =
+      isUnauthorized &&
+      isLocalNodeReauthorizePath(originalRequest?.url) &&
+      !hasBearerAuthChallenge(error.response);
 
     if (
       isUnauthorized &&
       originalRequest &&
+      !isReauthorizeEnrollmentToken401 &&
       hasLocalSession(originalRequest._sessionNode) &&
       sameSession(originalRequest) &&
       !isAuthTokenPath(originalRequest.url) &&

@@ -2,12 +2,21 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
+import { SalesReturnAttemptConflictError } from '../hooks/useSalesReturns';
 import {
   applySalesReturnFormApiError,
   collectSelectedLineIndices,
+  describeSalesReturnQueryError,
   formatSalesReturnQueryError,
   mapSalesReturnErrorField,
+  mapSalesReturnFormApiError,
+  sanitizeSalesReturnIssue,
 } from './salesReturnErrorMapper';
+import {
+  applySettleRefundApiError,
+  mapSettleRefundApiError,
+  type SettleRefundFormValues,
+} from './settleRefundSchema';
 import {
   MAX_RETURN_LINES,
   parsePendingReturn,
@@ -444,25 +453,177 @@ describe('salesReturnErrorMapper', () => {
       'Record not found.'
     );
     const expirySetError = vi.fn<UseFormSetError<SalesReturnFormValues>>();
-    expect(
-      applySalesReturnFormApiError(
-        new ApiClientError(
-          {
-            code: 'EXPIRY_POLICY_VIOLATION',
-            message: 'Batch is expired.',
-            details: [
-              { field: 'lines[0].disposition', issue: 'Cannot restock.' },
-            ],
-          },
-          422
-        ),
-        expirySetError
-      )
-    ).toBeNull();
+    const expiryBanner = applySalesReturnFormApiError(
+      new ApiClientError(
+        {
+          code: 'EXPIRY_POLICY_VIOLATION',
+          message: 'Batch is expired.',
+          details: [
+            { field: 'lines[0].disposition', issue: 'Cannot restock.' },
+          ],
+        },
+        422
+      ),
+      expirySetError
+    );
+    expect(expiryBanner).toContain('Batch is expired.');
     expect(expirySetError).toHaveBeenCalledWith('lines.0.disposition', {
       type: 'server',
       message:
         'Batch is expired/recalled — choose Quarantine or Scrap. Cannot restock.',
     });
+  });
+
+  it('sanitizes raw UUIDs, handles bannerOnly pending replays, runtime-mode 404, distinct titles, and structured query errors (SAL-04, SAL-09, SAL-10, SAL-11, SAL-13, SAL-17)', () => {
+    // SAL-10: strip raw UUIDs from quantity_base and invoice_line_id issues
+    const rawQtyIssue = `Requested return quantity 5 exceeds remaining returnable quantity 2 for invoice line ${LINE_UUID_1}.`;
+    expect(sanitizeSalesReturnIssue(rawQtyIssue)).toBe(
+      'Requested return quantity 5 exceeds remaining returnable quantity 2 for this invoice line.'
+    );
+    expect(sanitizeSalesReturnIssue(rawQtyIssue)).not.toContain(LINE_UUID_1);
+
+    const rawLineMismatch = `Invoice line ${LINE_UUID_1} does not belong to invoice ${INVOICE_UUID}.`;
+    const cleanedMismatch = sanitizeSalesReturnIssue(rawLineMismatch);
+    expect(cleanedMismatch).not.toContain(LINE_UUID_1);
+    expect(cleanedMismatch).not.toContain(INVOICE_UUID);
+
+    // SAL-04: bannerOnly mode puts field details into banner without setError on unmounted form
+    const unmountedSetError = vi.fn<UseFormSetError<SalesReturnFormValues>>();
+    const pendingFeedback = mapSalesReturnFormApiError(
+      new ApiClientError(
+        {
+          code: 'VALIDATION_ERROR',
+          message: 'One or more validation errors occurred.',
+          details: [{ field: 'lines[0].quantity_base', issue: rawQtyIssue }],
+        },
+        422
+      ),
+      unmountedSetError,
+      { bannerOnly: true }
+    );
+    expect(unmountedSetError).not.toHaveBeenCalled();
+    expect(pendingFeedback?.message).toContain(
+      'Requested return quantity 5 exceeds remaining returnable quantity 2 for this invoice line.'
+    );
+
+    // SAL-11 & SAL-17: distinct titles for runtime-mode 404, FORBIDDEN_BRANCH, FORBIDDEN, CONFLICT, EXPIRY_POLICY_VIOLATION
+    const runtimeErr = new ApiClientError(
+      {
+        code: 'NOT_FOUND',
+        message:
+          'Branch-local inventory and sales mutations are forbidden on the Cloud runtime.',
+      },
+      404
+    );
+    const runtimeFeedback = mapSalesReturnFormApiError(
+      runtimeErr,
+      unmountedSetError
+    );
+    expect(runtimeFeedback?.title).toBe('Branch terminal required');
+    expect(runtimeFeedback?.message).toMatch(
+      /Branch Terminal \(BranchLocal\)/i
+    );
+
+    expect(
+      mapSalesReturnFormApiError(
+        new ApiClientError(
+          { code: 'EXPIRY_POLICY_VIOLATION', message: 'Expired batch.' },
+          422
+        ),
+        unmountedSetError
+      )?.title
+    ).toBe('Batch cannot be restocked');
+
+    expect(
+      mapSalesReturnFormApiError(
+        new ApiClientError(
+          { code: 'CONFLICT', message: 'Missing quarantine location.' },
+          409
+        ),
+        unmountedSetError
+      )?.title
+    ).toBe('Branch configuration conflict');
+
+    // SAL-13: local conflict errors are preserved (never rewritten as connection drop)
+    const localConflict = new SalesReturnAttemptConflictError(
+      'Resolve the pending refund before submitting another.'
+    );
+    const settleSetError = vi.fn<UseFormSetError<SettleRefundFormValues>>();
+    expect(applySalesReturnFormApiError(localConflict, unmountedSetError)).toBe(
+      'Resolve the pending refund before submitting another.'
+    );
+    expect(applySettleRefundApiError(localConflict, settleSetError)).toBe(
+      'Resolve the pending refund before submitting another.'
+    );
+    expect(mapSettleRefundApiError(localConflict, settleSetError)?.title).toBe(
+      'Pending refund conflict'
+    );
+    expect(mapSettleRefundApiError(runtimeErr, settleSetError)?.title).toBe(
+      'Branch terminal required'
+    );
+    expect(
+      mapSettleRefundApiError(
+        new ApiClientError(
+          { code: 'INVALID_STATE_TRANSITION', message: 'Already refunded.' },
+          409
+        ),
+        settleSetError
+      )?.title
+    ).toBe('Refund status changed');
+
+    // SAL-09: describeSalesReturnQueryError separates FORBIDDEN vs FORBIDDEN_BRANCH, resource label, 422 details, and retryable
+    const invoiceBranchErr = describeSalesReturnQueryError(
+      new ApiClientError(
+        { code: 'FORBIDDEN_BRANCH', message: 'Branch mismatch.' },
+        403
+      ),
+      {
+        fallbackTitle: 'Could not load invoice',
+        fallbackMessage: 'Fallback',
+        resourceLabel: 'sales invoices',
+      }
+    );
+    expect(invoiceBranchErr.title).toBe('Branch access restricted');
+    expect(invoiceBranchErr.message).toContain('sales invoices');
+    expect(invoiceBranchErr.message).not.toContain('sales return records');
+    expect(invoiceBranchErr.isRetryable).toBe(false);
+
+    const role403 = describeSalesReturnQueryError(
+      new ApiClientError(
+        { code: 'FORBIDDEN', message: 'Insufficient role.' },
+        403
+      ),
+      { fallbackTitle: 'Could not load', fallbackMessage: 'Fallback' }
+    );
+    expect(role403.title).toBe('Access denied');
+    expect(role403.isRetryable).toBe(false);
+
+    const query422 = describeSalesReturnQueryError(
+      new ApiClientError(
+        {
+          code: 'VALIDATION_ERROR',
+          message: 'Validation failed.',
+          details: [{ field: 'to_date', issue: 'ToDate must be >= FromDate.' }],
+        },
+        422
+      ),
+      { fallbackTitle: 'Could not load returns', fallbackMessage: 'Fallback' }
+    );
+    expect(query422.isRetryable).toBe(false);
+    expect(query422.message).toContain('ToDate must be >= FromDate.');
+
+    const query500 = describeSalesReturnQueryError(
+      new ApiClientError(
+        {
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'DB failure.',
+          trace_id: 'trace-ret-500',
+        },
+        500
+      ),
+      { fallbackTitle: 'Could not load returns', fallbackMessage: 'Fallback' }
+    );
+    expect(query500.isRetryable).toBe(true);
+    expect(query500.supportRef).toBe('trace-ret-500');
   });
 });

@@ -7,6 +7,7 @@ import {
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import type { AdjustmentsTxnType } from '../../../types/api';
+import { AdjustmentTaskSubControls } from './AdjustmentTaskSubControls';
 
 export type AdjustmentTaskMode = 'add_stock' | 'count_correction' | 'write_off';
 export type CountCorrectionDirection = 'extra' | 'short';
@@ -23,47 +24,36 @@ export interface AdjustmentTaskSelectorProps {
   readonly onExitReversal: () => void;
 }
 
-const TASK_CARDS: readonly {
-  readonly mode: AdjustmentTaskMode;
-  readonly title: string;
-  readonly description: string;
-  readonly icon: typeof PackagePlus;
-}[] = [
+const TASK_CARDS = [
   {
-    mode: 'add_stock',
+    mode: 'add_stock' as const,
     title: 'Add Stock',
     description: 'Record new or opening quantities on your shelf.',
     icon: PackagePlus,
   },
   {
-    mode: 'count_correction',
+    mode: 'count_correction' as const,
     title: 'Count Correction',
     description: 'Fix a difference found during a shelf count.',
     icon: ClipboardCheck,
   },
   {
-    mode: 'write_off',
+    mode: 'write_off' as const,
     title: 'Write Off',
     description: 'Remove expired, damaged, or lost stock.',
     icon: PackageMinus,
   },
 ];
 
-/**
- * Task-first selector replacing the raw Transaction type dropdown.
- * `REVERSAL` appears only as a contextual view launched from "Undo Entry".
- */
-export function AdjustmentTaskSelector({
-  transactionType,
-  taskMode,
-  isOpeningStock,
-  countDirection,
-  disabled,
-  onSelectTask,
-  onToggleOpeningStock,
-  onSelectCountDirection,
-  onExitReversal,
-}: AdjustmentTaskSelectorProps) {
+export function AdjustmentTaskSelector(props: AdjustmentTaskSelectorProps) {
+  const {
+    transactionType,
+    taskMode,
+    isOpeningStock,
+    countDirection,
+    disabled,
+  } = props;
+
   if (transactionType === 'REVERSAL') {
     return (
       <Alert variant="info" title="Undo a previous stock entry">
@@ -79,7 +69,7 @@ export function AdjustmentTaskSelector({
             leadingIcon={
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             }
-            onClick={onExitReversal}
+            onClick={props.onExitReversal}
           >
             Back to adjustments
           </Button>
@@ -93,7 +83,7 @@ export function AdjustmentTaskSelector({
       <div
         role="radiogroup"
         aria-label="What would you like to do?"
-        className="grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
       >
         {TASK_CARDS.map(({ mode, title, description, icon: Icon }) => {
           const isSelected = taskMode === mode;
@@ -104,15 +94,15 @@ export function AdjustmentTaskSelector({
               role="radio"
               aria-checked={isSelected}
               disabled={disabled}
-              onClick={() => onSelectTask(mode)}
-              className={`focus-visible:ring-primary/40 flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+              onClick={() => props.onSelectTask(mode)}
+              className={`focus-visible:ring-primary/30 flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 text-left transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
                 isSelected
-                  ? 'border-primary bg-primary-soft/50 text-text shadow-xs'
+                  ? 'border-primary bg-primary-soft/45 text-text shadow-xs'
                   : 'border-border bg-surface text-text-secondary hover:border-border-strong hover:text-text'
               }`}
             >
               <span
-                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
                   isSelected
                     ? 'bg-primary text-surface'
                     : 'bg-background text-text-secondary'
@@ -121,7 +111,7 @@ export function AdjustmentTaskSelector({
                 <Icon className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="flex flex-col gap-0.5">
-                <span className="text-body text-text font-semibold">
+                <span className="text-body-sm text-text font-semibold">
                   {title}
                 </span>
                 <span className="text-caption text-text-secondary">
@@ -133,47 +123,14 @@ export function AdjustmentTaskSelector({
         })}
       </div>
 
-      {taskMode === 'add_stock' ? (
-        <label className="text-body-sm text-text inline-flex w-fit cursor-pointer items-center gap-2 select-none">
-          <input
-            type="checkbox"
-            checked={isOpeningStock}
-            disabled={disabled}
-            onChange={(event) => onToggleOpeningStock(event.target.checked)}
-            className="accent-primary h-4 w-4 cursor-pointer rounded-sm"
-          />
-          <span>This is initial opening stock</span>
-        </label>
-      ) : null}
-
-      {taskMode === 'count_correction' ? (
-        <div
-          role="group"
-          aria-label="Count correction direction"
-          className="inline-flex w-fit items-center gap-1.5"
-        >
-          <Button
-            type="button"
-            size="sm"
-            variant={countDirection === 'extra' ? 'primary' : 'secondary'}
-            aria-pressed={countDirection === 'extra'}
-            disabled={disabled}
-            onClick={() => onSelectCountDirection('extra')}
-          >
-            + Found Extra
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={countDirection === 'short' ? 'primary' : 'secondary'}
-            aria-pressed={countDirection === 'short'}
-            disabled={disabled}
-            onClick={() => onSelectCountDirection('short')}
-          >
-            − Missing / Short
-          </Button>
-        </div>
-      ) : null}
+      <AdjustmentTaskSubControls
+        taskMode={taskMode}
+        isOpeningStock={isOpeningStock}
+        countDirection={countDirection}
+        disabled={disabled}
+        onToggleOpeningStock={props.onToggleOpeningStock}
+        onSelectCountDirection={props.onSelectCountDirection}
+      />
     </div>
   );
 }

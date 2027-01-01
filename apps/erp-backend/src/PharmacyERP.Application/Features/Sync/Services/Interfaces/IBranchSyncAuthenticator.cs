@@ -25,4 +25,17 @@ public interface IBranchSyncAuthenticator
         Guid? requestedOrganizationId = null,
         Guid? requestedBranchId = null,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Validates <paramref name="enrollmentToken"/> against <c>identity."BRANCH_ENROLLMENT"</c>,
+    /// optionally rejecting the previous grace-window credential (e.g., on <c>POST /api/v1/sync/credential/refresh</c>
+    /// to prevent double-rotation or token-theft races during the grace period).
+    /// </summary>
+    Task<Result<AuthenticatedBranchSyncContext>> AuthenticateAsync(
+        string? enrollmentToken,
+        Guid? requestedOrganizationId,
+        Guid? requestedBranchId,
+        bool allowPreviousGraceCredential,
+        CancellationToken ct = default)
+        => AuthenticateAsync(enrollmentToken, requestedOrganizationId, requestedBranchId, ct);
 }

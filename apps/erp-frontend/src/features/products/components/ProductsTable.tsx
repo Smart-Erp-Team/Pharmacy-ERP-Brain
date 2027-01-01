@@ -1,19 +1,17 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Pagination } from '../../../components/ui/Pagination';
-import { Skeleton } from '../../../components/ui/Skeleton';
+import { Table, TableBody } from '../../../components/ui/Table';
+import { TableCardFooter } from '../../../components/ui/TableCardFooter';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../../../components/ui/Table';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import type { Product } from '../../../types/api';
 import { ProductTableRow } from './ProductTableRow';
 import { ProductsTableEmptyState } from './ProductsTableEmptyState';
+import {
+  ProductsTableHeaderRow,
+  ProductsTableSkeleton,
+} from './ProductsTableSkeleton';
 
 export interface ProductsTableProps {
   products: readonly Product[];
@@ -24,6 +22,8 @@ export interface ProductsTableProps {
   isUpdating?: boolean;
   isPaginationDisabled?: boolean;
   errorMessage: string | null;
+  errorFeedback?: ErrorFeedback | null;
+  isRetrying?: boolean;
   supportRef?: string;
   togglingProductIds: readonly string[];
   hasActiveFilters: boolean;
@@ -40,37 +40,21 @@ export interface ProductsTableProps {
   onToggleActive: (product: Product, nextActive: boolean) => void;
 }
 
-const COLUMNS = [
-  { label: 'Product', numeric: false, skeleton: 'h-4 w-40' },
-  { label: 'SKU / Barcode', numeric: false, skeleton: 'h-4 w-28' },
-  { label: 'Category', numeric: false, skeleton: 'h-4 w-24' },
-  { label: 'Tax', numeric: true, skeleton: 'ml-auto h-4 w-12' },
-  { label: 'Base Unit', numeric: false, skeleton: 'h-4 w-16' },
-  { label: 'Sale Price', numeric: true, skeleton: 'ml-auto h-4 w-20' },
-  { label: 'Status', numeric: false, skeleton: 'h-5 w-24' },
-  { label: 'Actions', numeric: true, skeleton: 'h-8 w-28' },
-] as const;
-
-const HEADERS = (
-  <TableHeader>
-    <TableRow>
-      {COLUMNS.map((c) => (
-        <TableHead key={c.label} numeric={c.numeric}>
-          {c.label}
-        </TableHead>
-      ))}
-    </TableRow>
-  </TableHeader>
-);
-
 export function ProductsTable(p: ProductsTableProps) {
   const showInitialSkeleton = useDelayedLoading(p.isLoading);
-  if (p.errorMessage) {
+  const resolvedError =
+    p.errorFeedback ??
+    (p.errorMessage
+      ? { message: p.errorMessage, supportRef: p.supportRef }
+      : null);
+
+  if (resolvedError) {
     return (
       <div className="p-6">
         <ErrorAlert
           title="Could not load products"
-          error={{ message: p.errorMessage, supportRef: p.supportRef }}
+          error={resolvedError}
+          isRetrying={p.isRetrying}
           onRetry={p.onRetry}
         />
       </div>
@@ -78,22 +62,7 @@ export function ProductsTable(p: ProductsTableProps) {
   }
   if (p.isLoading) {
     return showInitialSkeleton ? (
-      <div role="status" aria-busy="true" aria-label="Loading products">
-        <Table className="min-w-[840px]">
-          {HEADERS}
-          <TableBody>
-            {[0, 1, 2, 3].map((row) => (
-              <TableRow key={row}>
-                {COLUMNS.map((c) => (
-                  <TableCell key={c.label} numeric={c.numeric}>
-                    <Skeleton className={c.skeleton} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <ProductsTableSkeleton canWriteCatalog={p.canWriteCatalog} />
     ) : (
       <div aria-busy="true" className="min-h-40" />
     );
@@ -109,8 +78,8 @@ export function ProductsTable(p: ProductsTableProps) {
             onAddProduct={p.onAddProduct}
           />
         ) : (
-          <Table className="min-w-[840px]">
-            {HEADERS}
+          <Table>
+            <ProductsTableHeaderRow canWriteCatalog={p.canWriteCatalog} />
             <TableBody>
               {p.products.map((product) => (
                 <ProductTableRow
@@ -133,15 +102,16 @@ export function ProductsTable(p: ProductsTableProps) {
         )}
       </UpdatingSurface>
       {p.products.length > 0 || p.page > 1 || p.hasNextPage ? (
-        <Pagination
-          className="border-border border-t px-4 py-3"
-          page={p.page}
-          pageSize={p.pageSize}
-          itemCount={p.totalCount}
-          hasNextPage={p.hasNextPage}
-          isDisabled={p.isPaginationDisabled}
-          onPageChange={p.onPageChange}
-        />
+        <TableCardFooter>
+          <Pagination
+            page={p.page}
+            pageSize={p.pageSize}
+            itemCount={p.totalCount}
+            hasNextPage={p.hasNextPage}
+            isDisabled={p.isPaginationDisabled}
+            onPageChange={p.onPageChange}
+          />
+        </TableCardFooter>
       ) : null}
     </>
   );

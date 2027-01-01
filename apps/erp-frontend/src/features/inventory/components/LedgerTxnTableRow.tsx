@@ -1,6 +1,4 @@
-import { Eye } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
-import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
 import {
   getInventoryTxnTypeLabel,
@@ -8,6 +6,7 @@ import {
 } from '../../../lib/formatters/enumLabels';
 import type { InventoryTxn } from '../../../types/api';
 import {
+  formatLocalTimestamp,
   formatUtcTimestamp,
   getTxnStatusBadgeVariant,
   getTxnTypeBadgeVariant,
@@ -24,13 +23,17 @@ export function LedgerTxnTableRow({
   createdByLabel,
   onViewDetails,
 }: LedgerTxnTableRowProps) {
+  const reasonLabel = txn.reason_code?.trim()
+    ? humanizeEnumCode(txn.reason_code)
+    : null;
+
   return (
     <TableRow>
       <TableCell className="font-mono font-semibold">
         <button
           type="button"
           onClick={() => onViewDetails(txn)}
-          className="text-primary cursor-pointer font-mono font-semibold hover:underline"
+          className="text-primary focus-visible:ring-primary/40 cursor-pointer rounded-sm font-mono font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
         >
           {txn.transaction_no}
         </button>
@@ -45,34 +48,30 @@ export function LedgerTxnTableRow({
           {humanizeEnumCode(txn.status)}
         </Badge>
       </TableCell>
-      <TableCell>
-        {txn.reason_code?.trim() ? (
-          humanizeEnumCode(txn.reason_code)
-        ) : (
-          <span className="text-text-muted">—</span>
-        )}
+      <TableCell
+        className="max-w-[200px] truncate"
+        title={reasonLabel ?? undefined}
+      >
+        {reasonLabel ?? <span className="text-text-muted">—</span>}
       </TableCell>
-      <TableCell>
+      <TableCell
+        className="tabular-nums"
+        title={
+          txn.posted_at
+            ? formatUtcTimestamp(txn.posted_at, '') || undefined
+            : undefined
+        }
+      >
         {txn.posted_at ? (
-          formatUtcTimestamp(txn.posted_at)
+          formatLocalTimestamp(txn.posted_at)
         ) : (
           <span className="text-text-muted">—</span>
         )}
       </TableCell>
-      <TableCell>{createdByLabel}</TableCell>
-      <TableCell numeric>{txn.lines.length}</TableCell>
-      <TableCell>
-        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-          <Button
-            variant="ghost"
-            size="xs"
-            leadingIcon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => onViewDetails(txn)}
-          >
-            View details
-          </Button>
-        </div>
+      <TableCell className="max-w-[180px] truncate" title={createdByLabel}>
+        {createdByLabel}
       </TableCell>
+      <TableCell numeric>{txn.lines.length}</TableCell>
     </TableRow>
   );
 }

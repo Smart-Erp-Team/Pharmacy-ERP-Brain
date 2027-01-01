@@ -263,6 +263,54 @@ export function canSyncLocalNode(
 }
 
 /**
+ * Brain insights/forecasts/recommendations read gate: strictly `Cloud` +
+ * `Admin` or `Pharmacist`. Deliberately hidden from Cashiers and BranchLocal.
+ */
+export function canReadBrainInsights(
+  runtime: ErpRuntimeMode | null | undefined,
+  currentUser: CurrentUser | null | undefined
+): boolean {
+  if (!currentUser) return false;
+  return (
+    isAllowedRuntime(runtime, ['Cloud']) &&
+    currentUser.runtime_mode === 'Cloud' &&
+    hasAnyRole([currentUser.role], ['Admin', 'Pharmacist'])
+  );
+}
+
+/**
+ * Brain reorder-rule proposal creation/approval gate: strictly `Cloud` +
+ * `Admin` or `Pharmacist` + `inventory:write`.
+ */
+export function canApproveBrainProposals(
+  runtime: ErpRuntimeMode | null | undefined,
+  currentUser: CurrentUser | null | undefined
+): boolean {
+  if (!currentUser) return false;
+  return (
+    isAllowedRuntime(runtime, ['Cloud']) &&
+    currentUser.runtime_mode === 'Cloud' &&
+    hasAnyRole([currentUser.role], ['Admin', 'Pharmacist']) &&
+    hasPermission(currentUser.scopes, 'inventory:write')
+  );
+}
+
+/**
+ * Brain health & admin background jobs gate: strictly `Cloud` + `Admin`.
+ */
+export function canReadBrainJobs(
+  runtime: ErpRuntimeMode | null | undefined,
+  currentUser: CurrentUser | null | undefined
+): boolean {
+  if (!currentUser) return false;
+  return (
+    isAllowedRuntime(runtime, ['Cloud']) &&
+    currentUser.runtime_mode === 'Cloud' &&
+    hasRole([currentUser.role], 'Admin')
+  );
+}
+
+/**
  * Human readable branch scope. Never invents a value: an unknown scope is
  * reported as "Unavailable" (DESIGN.md §8).
  */

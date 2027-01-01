@@ -17,7 +17,11 @@ import type {
   NormalizedSyncConflictItem,
   NormalizedSyncConflictReconciliation,
   NormalizedSyncDiscardOperationResponse,
+  NormalizedSyncParkOperationResponse,
   PagedResult,
+  ParkSyncOperationRequest,
+  ReauthorizeLocalNodeRequest,
+  ReauthorizeLocalNodeResult,
   ResolveSyncReconciliationRequest,
   RetrySyncOperationRequest,
   SyncOperationResultDto,
@@ -32,15 +36,18 @@ import {
   normalizeLocalNodeResetResponse,
   normalizeLocalNodeStatus,
   normalizeLocalNodeSyncNowResponse,
+  normalizeReauthorizeLocalNodeResponse,
   normalizeSyncConflictItem,
   normalizeSyncConflictReconciliation,
   normalizeSyncDiscardOperationResponse,
   normalizeSyncOperationResult,
+  normalizeSyncParkOperationResponse,
 } from './localNodeNormalizers';
 import { buildPaginationQueryParams, parsePagedResult } from './pagination';
 
 const LOCAL_NODE_STATUS_ENDPOINT = '/local-node/status';
 const LOCAL_NODE_ACTIVATE_ENDPOINT = '/local-node/activate';
+const LOCAL_NODE_REAUTHORIZE_ENDPOINT = '/local-node/reauthorize';
 const LOCAL_NODE_SYNC_NOW_ENDPOINT = '/local-node/sync-now';
 const LOCAL_NODE_RESET_ENDPOINT = '/local-node/reset';
 
@@ -81,6 +88,26 @@ export async function activateLocalNode(
     normalizeActivateLocalNodeResponse,
     response.data,
     LOCAL_NODE_ACTIVATE_ENDPOINT,
+    response.status
+  );
+}
+
+/**
+ * Re-authorizes an already enrolled BranchLocal node in place for the same
+ * branch using a new single-use Cloud enrollment token without resetting local data.
+ */
+export async function reauthorizeLocalNode(
+  payload: ReauthorizeLocalNodeRequest
+): Promise<ReauthorizeLocalNodeResult> {
+  const response = await apiClient.post<unknown>(
+    LOCAL_NODE_REAUTHORIZE_ENDPOINT,
+    payload,
+    { timeout: syncWaitMs }
+  );
+  return normalizeContractResponse(
+    normalizeReauthorizeLocalNodeResponse,
+    response.data,
+    LOCAL_NODE_REAUTHORIZE_ENDPOINT,
     response.status
   );
 }
@@ -170,7 +197,30 @@ export async function listSyncConflicts(
 }
 
 /**
- * Cloud-only quarantine/discard of a head-of-line conflicted `SYNC_INBOX` entry.
+ * Cloud-only causal park-and-bypass for a head-of-line CONFLICT or FAILED entry.
+ */
+export async function parkSyncOperation(
+  operationId: string,
+  payload: ParkSyncOperationRequest,
+  options?: MutationRequestOptions
+): Promise<NormalizedSyncParkOperationResponse> {
+  const normalizedId = operationId.trim();
+  const endpoint = `/sync/operations/${encodeURIComponent(normalizedId)}/park`;
+  const response = await apiClient.post<unknown>(
+    endpoint,
+    payload,
+    buildMutationConfig(options)
+  );
+  return normalizeContractResponse(
+    normalizeSyncParkOperationResponse,
+    response.data,
+    endpoint,
+    response.status
+  );
+}
+
+/**
+ * Cloud-only quarantine/discard of a conflicted, failed, or parked `SYNC_INBOX` entry.
  */
 export async function discardSyncOperation(
   operationId: string,

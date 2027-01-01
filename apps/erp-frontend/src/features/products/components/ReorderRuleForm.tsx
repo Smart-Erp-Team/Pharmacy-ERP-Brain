@@ -54,8 +54,8 @@ export function ReorderRuleForm({
       {!canWrite ? (
         <Alert variant="info">
           {runtime === 'BranchLocal'
-            ? 'Reorder configuration writes require the Cloud deployment'
-            : 'Read-only access — reorder configuration writes require Admin or Pharmacist inventory write access on Cloud.'}
+            ? 'Reorder levels can only be edited from Central Office.'
+            : 'Read-only access — editing reorder levels requires Admin or Pharmacist inventory write access at Central Office.'}
           {rule === null
             ? ' · No reorder rule configured yet for this branch.'
             : ''}
@@ -79,9 +79,11 @@ export function ReorderRuleForm({
           return (
             <Input
               key={f.name}
+              required={f.name !== 'max_quantity_base'}
               label={f.label}
               type="text"
               inputMode="decimal"
+              className="tabular-nums"
               placeholder={f.placeholder}
               disabled={disabled}
               hint={equivalent ? `${baseHint} · ${equivalent}` : baseHint}
@@ -91,7 +93,7 @@ export function ReorderRuleForm({
           );
         })}
       </div>
-      <div className="border-border bg-background/50 flex flex-col gap-1 rounded-md border p-3">
+      <div className="border-border bg-background/40 flex flex-col gap-1 rounded-md border p-3.5">
         <Toggle
           label="Active reorder rule"
           description="Reorder thresholds are configuration-only and never auto-create purchase orders."

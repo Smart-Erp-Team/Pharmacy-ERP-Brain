@@ -17,6 +17,11 @@ public sealed record CloudSyncHttpResult<T>(
     string? ErrorCode,
     string? ErrorMessage)
 {
+    /// <summary>
+    /// Returns <see langword="true"/> when Cloud rejected the branch runtime credential with HTTP <c>401 Unauthorized</c>.
+    /// </summary>
+    public bool IsAuthFailure => StatusCode == HttpStatusCode.Unauthorized;
+
     public static CloudSyncHttpResult<T> Success(T value, HttpStatusCode statusCode = HttpStatusCode.OK)
         => new(true, value, statusCode, false, false, null, null);
 
@@ -72,4 +77,27 @@ public interface ICloudSyncHttpClient
         string cloudBaseUrl,
         string? traceparent = null,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Calls Cloud's <c>POST /api/v1/sync/credential/refresh</c> endpoint using the current active
+    /// <c>X-Branch-Enrollment-Token</c> (and optional <c>Idempotency-Key</c>) to rotate the runtime credential.
+    /// </summary>
+    Task<CloudSyncHttpResult<RefreshBranchCredentialResponse>> RefreshCredentialAsync(
+        string? idempotencyKey = null,
+        string? traceparent = null,
+        CancellationToken ct = default)
+        => Task.FromResult(CloudSyncHttpResult<RefreshBranchCredentialResponse>.NonTransientFailure(
+            HttpStatusCode.NotImplemented, "NOT_IMPLEMENTED", "RefreshCredentialAsync is not implemented."));
+
+    /// <summary>
+    /// Calls Cloud's <c>GET /api/v1/sync/operations/status</c> endpoint to retrieve authoritative
+    /// Cloud inbox statuses for up to 100 operation IDs belonging to <paramref name="branchId"/>.
+    /// </summary>
+    Task<CloudSyncHttpResult<SyncOperationsStatusResponse>> GetOperationsStatusAsync(
+        Guid branchId,
+        IReadOnlyCollection<Guid> operationIds,
+        string? traceparent = null,
+        CancellationToken ct = default)
+        => Task.FromResult(CloudSyncHttpResult<SyncOperationsStatusResponse>.NonTransientFailure(
+            HttpStatusCode.NotImplemented, "NOT_IMPLEMENTED", "GetOperationsStatusAsync is not implemented."));
 }

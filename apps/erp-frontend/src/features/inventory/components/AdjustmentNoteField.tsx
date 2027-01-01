@@ -28,11 +28,11 @@ export function AdjustmentNoteField({
 
   if (!showNoteField) {
     return (
-      <div className="flex items-end md:pb-0.5">
+      <div className="flex items-start md:pt-[23px]">
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="md"
           disabled={disabled}
           leadingIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
           onClick={() => setNoteOpen(true)}
@@ -64,14 +64,16 @@ export function AdjustmentNoteField({
         )}
       />
       {!hasNoteContent && !errors.note ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="xs"
           disabled={disabled}
           onClick={() => setNoteOpen(false)}
-          className="text-body-sm text-text-secondary hover:text-text self-end font-medium disabled:opacity-50"
+          className="self-end"
         >
           Hide note
-        </button>
+        </Button>
       ) : null}
     </div>
   );

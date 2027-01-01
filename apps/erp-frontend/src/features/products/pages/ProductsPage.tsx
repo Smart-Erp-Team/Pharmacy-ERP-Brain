@@ -1,5 +1,7 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
+import { StatusConfirmModal } from '../../../components/ui/StatusConfirmModal';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { CategoryFormModal } from '../components/CategoryFormModal';
 import { CreateProductModal } from '../components/CreateProductModal';
 import { EditProductModal } from '../components/EditProductModal';
@@ -35,6 +37,12 @@ export function ProductsPage({ inventoryPath }: ProductsPageProps = {}) {
         (item) => item.product_id === state.selectedProductId
       ) ?? null)
     : null;
+  const categoriesError = state.categoriesQuery.isError
+    ? queryErrorFeedback(state.categoriesQuery.error, {
+        fallbackTitle: 'Categories unavailable',
+        fallbackMessage: 'Category options could not be loaded.',
+      })
+    : null;
 
   return (
     <>
@@ -43,6 +51,8 @@ export function ProductsPage({ inventoryPath }: ProductsPageProps = {}) {
           key={state.selectedProductId}
           productId={state.selectedProductId}
           initialProduct={selectedProduct}
+          initialTab={state.initialDetailsTab}
+          initialBranchId={state.initialDetailsBranchId}
           categories={state.categories}
           isCategoriesLoading={state.categoriesQuery.isPending}
           onBack={() => state.setSelectedProductId(null)}
@@ -64,6 +74,7 @@ export function ProductsPage({ inventoryPath }: ProductsPageProps = {}) {
         open={state.productModalState.mode === 'create'}
         categories={state.categories}
         isCategoriesError={state.categoriesQuery.isError}
+        categoriesError={categoriesError}
         isRetryingCategories={state.categoriesQuery.isFetching}
         onRetryCategories={() => {
           void state.categoriesQuery.refetch();
@@ -76,11 +87,35 @@ export function ProductsPage({ inventoryPath }: ProductsPageProps = {}) {
         product={state.productModalState.product}
         categories={state.categories}
         isCategoriesError={state.categoriesQuery.isError}
+        categoriesError={categoriesError}
         isRetryingCategories={state.categoriesQuery.isFetching}
         onRetryCategories={() => {
           void state.categoriesQuery.refetch();
         }}
         onClose={state.closeProductModal}
+      />
+
+      <StatusConfirmModal
+        open={state.canWriteCatalog && state.pendingStatusChange !== null}
+        mode={state.pendingStatusChange?.nextActive ? 'restore' : 'deactivate'}
+        entityType="product"
+        entityName={state.pendingStatusChange?.product.name ?? ''}
+        description={
+          state.pendingStatusChange?.nextActive
+            ? `Restore "${state.pendingStatusChange.product.name}" to the active catalog so it can be sold and stocked again?`
+            : `Deactivate "${state.pendingStatusChange?.product.name ?? ''}"? Historical sales and stock ledger records are preserved, and you can restore it at any time.`
+        }
+        isPending={
+          state.pendingStatusChange !== null &&
+          state.togglingProductIds.includes(
+            state.pendingStatusChange.product.product_id
+          )
+        }
+        error={state.statusChangeError}
+        onCancel={state.cancelStatusChange}
+        onConfirm={() => {
+          void state.confirmStatusChange();
+        }}
       />
     </>
   );

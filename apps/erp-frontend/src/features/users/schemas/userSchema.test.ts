@@ -47,7 +47,12 @@ import {
   applyCreateUserFormApiError,
   applyEditUserFormApiError,
   applyPasswordResetFormApiError,
+  formatUserActionError,
 } from './userErrorMapper';
+import {
+  applyStaffLoginApiError,
+  applyStaffProfileApiError,
+} from './staffWizardSchema';
 import {
   BRANCH_SCOPES,
   createEditUserFormSchema,
@@ -211,11 +216,12 @@ describe('userSchema', () => {
             expect.arrayContaining([
               expect.objectContaining({
                 path: ['branch_scope'],
-                message: 'Only Admin accounts can use ALL branch scope',
+                message: 'Only Admin accounts can access all branches',
               }),
               expect.objectContaining({
                 path: ['branch_ids'],
-                message: 'Select at least one branch for ASSIGNED scope',
+                message:
+                  'Select at least one branch for Selected branches access',
               }),
             ])
           );
@@ -241,7 +247,8 @@ describe('userSchema', () => {
             expect.arrayContaining([
               expect.objectContaining({
                 path: ['branch_ids'],
-                message: 'Select at least one branch for ASSIGNED scope',
+                message:
+                  'Select at least one branch for Selected branches access',
               }),
             ])
           );
@@ -333,7 +340,7 @@ describe('userSchema', () => {
           'Password must be at least 12 characters'
         );
         expect(createForm.current.branchIdsError).toBe(
-          'Select at least one branch for ASSIGNED scope'
+          'Select at least one branch for Selected branches access'
         );
       });
     });
@@ -405,7 +412,7 @@ describe('userSchema', () => {
       if (!emptyAssigned.success) {
         expect(emptyAssigned.error.issues[0]).toMatchObject({
           path: ['branch_ids'],
-          message: 'Select at least one branch for ASSIGNED scope',
+          message: 'Select at least one branch for Selected branches access',
         });
       }
 
@@ -419,7 +426,7 @@ describe('userSchema', () => {
       if (!invalidNonAdminAll.success) {
         expect(invalidNonAdminAll.error.issues[0]).toMatchObject({
           path: ['branch_scope'],
-          message: 'Only Admin accounts can use ALL branch scope',
+          message: 'Only Admin accounts can access all branches',
         });
       }
     });
@@ -460,7 +467,7 @@ describe('userSchema', () => {
       expect(isValid).toBe(false);
       await waitFor(() => {
         expect(result.current.branchIdsError).toBe(
-          'Select at least one branch for ASSIGNED scope'
+          'Select at least one branch for Selected branches access'
         );
       });
     });
@@ -652,7 +659,7 @@ describe('userErrorMapper', () => {
       400
     );
     expect(applyCreateUserFormApiError(malformedErr, setError)).toBe(
-      'Missing Idempotency-Key header. The idempotency key is required.'
+      'The request could not be processed. Please review your entries and try again.'
     );
   });
 
@@ -1279,4 +1286,196 @@ it('rejects whitespace-only passwords for create user and password reset', () =>
     confirm_password: spaces,
   });
   expect(resetRes.success).toBe(false);
+});
+
+describe('identity error mapping regressions (IDN-02, IDN-04, IDN-10..IDN-14)', () => {
+  it('does not swallow hidden branch_ids/branch_scope/role 422 errors in staff login wizard or ALL-scope user forms (IDN-02, IDN-04)', () => {
+    const loginSetError = vi.fn();
+    const branchErr = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid branches.',
+        details: [
+          { field: ' branch_ids[0] ', issue: 'Branch is inactive.' },
+          { field: 'role', issue: 'Role not allowed.' },
+        ],
+      },
+      422
+    );
+
+    // Non-Admin (scope picker hidden) -> must surface in banner instead of returning null
+    const hiddenBanner = applyStaffLoginApiError(branchErr, loginSetError, {
+      showScopePicker: false,
+      branchScope: 'ASSIGNED',
+    });
+    expect(loginSetError).not.toHaveBeenCalled();
+    expect(hiddenBanner).toContain('Branch is inactive.');
+    expect(hiddenBanner).toContain('Role not allowed.');
+
+    // Org Admin with ASSIGNED scope -> branch_ids[0] maps to branch_ids, role still surfaces in banner
+    const visibleSetError = vi.fn();
+    const partialBanner = applyStaffLoginApiError(branchErr, visibleSetError, {
+      showScopePicker: true,
+      branchScope: 'ASSIGNED',
+    });
+    expect(visibleSetError).toHaveBeenCalledWith('branch_ids', {
+      type: 'server',
+      message: 'Branch is inactive.',
+    });
+    expect(partialBanner).toContain('Role not allowed.');
+
+    // Create/Edit user with ALL scope -> branch_ids is hidden, must fall back to banner
+    const allScopeSetError = vi.fn();
+    const allScopeErr = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid branch selection.',
+        details: [
+          { field: 'branch_ids', issue: 'Must be empty for ALL scope.' },
+        ],
+      },
+      422
+    );
+    expect(
+      applyCreateUserFormApiError(allScopeErr, allScopeSetError, {
+        branchScope: 'ALL',
+      })
+    ).toContain('Must be empty for ALL scope.');
+    expect(allScopeSetError).not.toHaveBeenCalled();
+
+    expect(
+      applyEditUserFormApiError(allScopeErr, allScopeSetError, {
+        branchScope: 'ALL',
+      })
+    ).toContain('Must be empty for ALL scope.');
+    expect(allScopeSetError).not.toHaveBeenCalled();
+  });
+
+  it('maps 409 CONFLICT without details onto username / employee_id / employee_no and sanitizes protocol/runtime errors (IDN-04, IDN-10..IDN-14)', () => {
+    const createUserSetError = vi.fn();
+    applyCreateUserFormApiError(
+      new ApiClientError(
+        {
+          code: 'CONFLICT',
+          message:
+            'A user with this username already exists in this organization.',
+          details: [],
+        },
+        409
+      ),
+      createUserSetError
+    );
+    expect(createUserSetError).toHaveBeenCalledWith('username', {
+      type: 'server',
+      message: 'That username is already taken — please choose another.',
+    });
+
+    const linkedSetError = vi.fn();
+    applyCreateUserFormApiError(
+      new ApiClientError(
+        {
+          code: 'CONFLICT',
+          message: 'This employee already has a user account.',
+          details: [],
+        },
+        409
+      ),
+      linkedSetError
+    );
+    expect(linkedSetError).toHaveBeenCalledWith('employee_id', {
+      type: 'server',
+      message: 'This employee already has a login account.',
+    });
+
+    const profileSetError = vi.fn();
+    applyStaffProfileApiError(
+      new ApiClientError(
+        {
+          code: 'CONFLICT',
+          message:
+            'An employee with this number already exists in this branch.',
+          details: [],
+        },
+        409
+      ),
+      profileSetError
+    );
+    expect(profileSetError).toHaveBeenCalledWith('employee_no', {
+      type: 'server',
+      message: 'An employee with this number already exists in this branch.',
+    });
+
+    const runtimeFeedback = formatUserActionError(
+      new ApiClientError(
+        {
+          code: 'NOT_FOUND',
+          message:
+            'Cloud-only endpoints are not available on the BranchLocal runtime.',
+          details: [],
+        },
+        404
+      ),
+      'Unable to revoke sessions.',
+      'Could not revoke sessions'
+    );
+    expect(runtimeFeedback.title).toBe('Central Office required');
+    expect(runtimeFeedback.message).toMatch(/Central Office \(Cloud\)/i);
+
+    const branchForbidden = formatUserActionError(
+      new ApiClientError(
+        {
+          code: 'FORBIDDEN_BRANCH',
+          message:
+            'You are not authorized to access or perform operations on this branch.',
+          details: [],
+        },
+        403
+      ),
+      'Unable to revoke sessions.',
+      'Could not revoke sessions'
+    );
+    expect(branchForbidden.title).toBe('Branch access restricted');
+
+    const idempotency = formatUserActionError(
+      new ApiClientError(
+        {
+          code: 'IDEMPOTENCY_MISMATCH',
+          message:
+            'The operation was previously submitted with a different payload. Idempotency key mismatch.',
+          details: [],
+        },
+        409
+      ),
+      'Unable to update user.',
+      'Could not update user'
+    );
+    expect(idempotency.title).toBe('Conflicting submission');
+    expect(idempotency.message).not.toMatch(/idempotency/i);
+
+    const detailsAction = formatUserActionError(
+      new ApiClientError(
+        {
+          code: 'VALIDATION_ERROR',
+          message: 'One or more validation errors occurred.',
+          details: [
+            {
+              field: 'Idempotency-Key',
+              issue: 'The idempotency key is required.',
+            },
+            {
+              field: 'branch_ids',
+              issue: 'One or more branches are inactive.',
+            },
+          ],
+        },
+        422
+      ),
+      'Unable to update user.',
+      'Could not update user'
+    );
+    expect(detailsAction.message).toContain(
+      'One or more branches are inactive.'
+    );
+    expect(detailsAction.message).not.toMatch(/idempotency/i);
+  });
 });

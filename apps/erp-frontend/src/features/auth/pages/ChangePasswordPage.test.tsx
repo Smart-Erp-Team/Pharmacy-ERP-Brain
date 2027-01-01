@@ -227,9 +227,10 @@ describe('ChangePasswordPage', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Update password' }));
 
+    expect(await screen.findByText('Conflicting submission')).toBeDefined();
     expect(
       await screen.findByText(
-        /Idempotency key was already used with a different payload\./
+        /conflicted with a previous submission\. Review your changes and try again\./i
       )
     ).toBeDefined();
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
@@ -256,12 +257,12 @@ describe('ChangePasswordPage', () => {
     expect(screen.queryByLabelText('Current password')).toBeNull();
     expect(
       screen.getByText(
-        'Password changes must be performed while connected to Cloud Hub (and will sync automatically to this branch).'
+        'Password changes must be performed while connected to Central Office (and will sync automatically to this branch).'
       )
     ).toBeDefined();
 
     await user.click(
-      screen.getByRole('button', { name: 'Switch to Cloud Hub' })
+      screen.getByRole('button', { name: 'Switch to Central Office' })
     );
 
     await waitFor(() =>
@@ -270,7 +271,7 @@ describe('ChangePasswordPage', () => {
     expect(await screen.findByText('Login Screen')).toBeDefined();
   });
 
-  it('stays on /change-password after switching to Cloud Hub when Cloud already has an active session', async () => {
+  it('stays on /change-password after switching to Central Office when Cloud already has an active session', async () => {
     const user = userEvent.setup();
     tokenStorage.setActiveNode('cloud');
     syncApiClientBaseUrl('cloud');
@@ -299,7 +300,7 @@ describe('ChangePasswordPage', () => {
     // Cloud Hub itself reports Cloud runtime when switched back.
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     await user.click(
-      screen.getByRole('button', { name: 'Switch to Cloud Hub' })
+      screen.getByRole('button', { name: 'Switch to Central Office' })
     );
 
     expect(await screen.findByLabelText('Current password')).toBeDefined();

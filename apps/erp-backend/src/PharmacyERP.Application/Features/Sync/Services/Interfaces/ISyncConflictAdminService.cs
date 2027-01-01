@@ -19,6 +19,14 @@ public interface ISyncConflictAdminService
         DiscardSyncOperationRequest request,
         CancellationToken ct = default);
 
+    Task<Result<SyncParkOperationResponse>> ParkOperationAsync(
+        Guid operationId,
+        ParkSyncOperationRequest request,
+        CancellationToken ct = default)
+        => Task.FromResult(Result<SyncParkOperationResponse>.Failure(
+            ErrorCode.NOT_FOUND,
+            ErrorMessages.NotFound));
+
     Task<Result<PagedResult<SyncConflictReconciliationDto>>> GetReconciliationsAsync(
         Guid? branchId,
         SyncReconciliationStatus? status,

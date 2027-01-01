@@ -72,7 +72,16 @@ export function SalesInvoicePaymentsTable({
                     {receiverLabel}
                   </TableCell>
                   <TableCell printLabel="Note" className="text-text-secondary">
-                    {payment.note?.trim() || '—'}
+                    {payment.note?.trim() ? (
+                      <span
+                        title={payment.note.trim()}
+                        className="block max-w-[220px] truncate"
+                      >
+                        {payment.note.trim()}
+                      </span>
+                    ) : (
+                      '—'
+                    )}
                   </TableCell>
                   <TableCell
                     printLabel="Amount Due"

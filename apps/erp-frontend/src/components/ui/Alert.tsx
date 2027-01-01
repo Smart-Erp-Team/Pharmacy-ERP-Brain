@@ -54,11 +54,11 @@ export function Alert({
   return (
     <div
       role={resolvedRole}
-      className={`flex min-w-0 items-start gap-2.5 rounded-md border px-3 py-2.5 [overflow-wrap:anywhere] ${VARIANT_CLASSES[variant]} ${className}`.trim()}
+      className={`flex min-w-0 items-start gap-2.5 rounded-md border px-3.5 py-3 [overflow-wrap:anywhere] ${VARIANT_CLASSES[variant]} ${className}`.trim()}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-      <div className="flex min-w-0 flex-col gap-1">
-        {title ? <p className="text-body font-semibold">{title}</p> : null}
+      <div className="flex min-w-0 flex-col gap-0.5">
+        {title ? <p className="text-body-sm font-semibold">{title}</p> : null}
         {children ? (
           <div className="text-body-sm text-text-secondary">{children}</div>
         ) : null}

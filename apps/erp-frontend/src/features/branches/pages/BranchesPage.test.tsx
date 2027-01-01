@@ -88,9 +88,30 @@ describe('BranchesPage', () => {
     expect(screen.queryByText('MED-GZ')).toBeNull();
     expect(screen.queryByRole('button', { name: /delete/i })).toBeNull();
 
-    await user.selectOptions(screen.getByLabelText('Status filter'), 'all');
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Branch status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
     expect(await screen.findByText('MedCare - Giza Storage')).toBeDefined();
     expect(screen.getByText('MED-GZ')).toBeDefined();
+
+    // Inactive segment shows only inactive branches
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Branch status filter' })
+      ).getByRole('button', { name: 'Inactive' })
+    );
+    expect(await screen.findByText('MedCare - Giza Storage')).toBeDefined();
+    expect(screen.queryByText('MedCare - Downtown Flagship')).toBeNull();
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Branch status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
+    expect(
+      await screen.findByText('MedCare - Downtown Flagship')
+    ).toBeDefined();
 
     await user.type(screen.getByLabelText('Search branches'), 'MED-ALX');
     expect(
@@ -205,15 +226,21 @@ describe('BranchesPage', () => {
     ).toBeDefined();
   });
 
-  it('toggles branch active status softly without deleting', async () => {
+  it('deactivates branch softly after explicit confirmation without deleting or inline switches', async () => {
     const user = userEvent.setup();
     renderWithProviders(<BranchesPage />);
     await screen.findByText('MedCare - Downtown Flagship');
+    expect(
+      screen.queryByRole('switch', { name: /Toggle status for/i })
+    ).toBeNull();
 
+    const dtRow = screen.getByText('MedCare - Downtown Flagship').closest('tr');
+    if (!dtRow) throw new Error('Expected Downtown branch row');
+
+    await user.click(within(dtRow).getByRole('button', { name: 'Deactivate' }));
+    const confirmDialog = screen.getByRole('dialog');
     await user.click(
-      screen.getByRole('switch', {
-        name: 'Toggle status for MedCare - Downtown Flagship',
-      })
+      within(confirmDialog).getByRole('button', { name: 'Deactivate branch' })
     );
 
     await waitFor(() => {
@@ -402,7 +429,11 @@ describe('BranchesPage', () => {
     await user.click(screen.getByRole('button', { name: /Next/i }));
     expect(await screen.findByText('Page 2')).toBeDefined();
 
-    await user.selectOptions(screen.getByLabelText('Status filter'), 'all');
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Branch status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
     await waitFor(() => {
       expect(screen.getByText('Page 1')).toBeDefined();
     });
@@ -960,13 +991,13 @@ describe('BranchesPage', () => {
       if (testCase.user.runtime_mode === 'BranchLocal') {
         expect(
           screen.getByText(
-            'Branch changes and enrollment tokens require the Cloud deployment.'
+            'Branch changes and device activation codes require Central Office.'
           )
         ).toBeDefined();
       } else {
         expect(
           screen.getByText(
-            'Only administrators can create, edit, or issue enrollment tokens for branches.'
+            'Only administrators can create, edit, or issue device activation codes for branches.'
           )
         ).toBeDefined();
       }

@@ -54,10 +54,10 @@ export function Pagination({
       aria-label="Pagination"
       className={`flex items-center justify-between gap-3 tabular-nums select-none ${className}`.trim()}
     >
-      <p className="text-body-sm text-text-muted">{summaryText}</p>
+      <p className="text-body-sm text-text-secondary">{summaryText}</p>
 
-      <div className="flex items-center gap-2">
-        <span className="text-body-sm text-text-secondary">
+      <div className="flex items-center gap-1.5">
+        <span className="text-body-sm text-text-secondary mr-1 font-medium">
           Page {safePage}
         </span>
         <button
@@ -65,7 +65,8 @@ export function Pagination({
           onClick={() => onPageChange(safePage - 1)}
           disabled={isDisabled || isFirst}
           aria-label="Previous page"
-          className="border-border-strong bg-surface text-text hover:bg-background focus-visible:ring-primary/40 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
+          title="Previous page"
+          className="border-border-strong bg-surface text-text hover:bg-background focus-visible:ring-primary/30 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border shadow-xs transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -74,7 +75,8 @@ export function Pagination({
           onClick={() => onPageChange(safePage + 1)}
           disabled={isDisabled || !hasNextPage}
           aria-label="Next page"
-          className="border-border-strong bg-surface text-text hover:bg-background focus-visible:ring-primary/40 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
+          title="Next page"
+          className="border-border-strong bg-surface text-text hover:bg-background focus-visible:ring-primary/30 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border shadow-xs transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
         >
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </button>

@@ -1,8 +1,9 @@
 import {
-  formatApiErrorMessage,
+  formatFriendlyApiErrorMessage,
   getServerSupportTraceId,
+  isTechnicalProtocolField,
+  queryErrorFeedback,
   type ErrorFeedback,
-  errorFeedback,
 } from '../../../lib/api/errorFormatting';
 import {
   useCallback,
@@ -53,13 +54,21 @@ import {
   type InventoryAdjustmentFormValues,
   type InventoryAdjustmentLineFormValues,
 } from '../schemas/inventoryAdjustmentSchema';
+import { formatIsoDate } from '../../../lib/dateUtils';
 import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
-import { getInventoryTxnTypeLabel } from '../../../lib/formatters/enumLabels';
+import {
+  getBatchQualityLabel,
+  getInventoryTxnTypeLabel,
+  getLocationTypeLabel,
+} from '../../../lib/formatters/enumLabels';
 import type {
   AdjustmentTaskMode,
   CountCorrectionDirection,
 } from '../components/AdjustmentTaskSelector';
-import { applyAdjustmentFormApiError } from '../schemas/inventoryErrorMapper';
+import {
+  applyAdjustmentFormApiError,
+  inventoryFormErrorFeedback,
+} from '../schemas/inventoryErrorMapper';
 import {
   formatRoundedUnitCost,
   pickDefaultOpeningLocation,
@@ -100,14 +109,14 @@ function buildScanFeedback(
   if (resolved.matched_batch !== null) {
     return {
       variant: 'success',
-      message: `Matched existing batch ${resolved.matched_batch.batch_number} (${resolved.matched_batch.quality_status}, expires ${resolved.matched_batch.expires_on ?? 'N/A'}) for ${resolved.product.name}.`,
+      message: `Matched existing batch ${resolved.matched_batch.batch_number} (${getBatchQualityLabel(resolved.matched_batch.quality_status)}, expires ${formatIsoDate(resolved.matched_batch.expires_on, 'N/A')}) for ${resolved.product.name}.`,
     };
   }
 
   if (resolved.batch_number) {
     return {
       variant: 'info',
-      message: `New batch ${resolved.batch_number} (expires ${resolved.expires_on ?? 'N/A'}) for ${resolved.product.name} — will be created when posted.`,
+      message: `New batch ${resolved.batch_number} (expires ${formatIsoDate(resolved.expires_on, 'N/A')}) for ${resolved.product.name} — will be created when posted.`,
     };
   }
 
@@ -152,7 +161,7 @@ export function buildLineLocationOptions(
     { value: '', label: 'Select location...' },
     ...locations.map((loc) => ({
       value: loc.location_id,
-      label: `${loc.name} (${loc.location_code} · ${loc.location_type})`,
+      label: `${loc.name} (${loc.location_code} · ${getLocationTypeLabel(loc.location_type)})`,
     })),
   ];
   if (selectedId && !locations.some((loc) => loc.location_id === selectedId)) {
@@ -934,14 +943,31 @@ export function useAdjustmentForm({
           queryKey: inventoryKeys.transactionLists(),
         });
       }
+      const nonLotLineIndices = new Set<number>();
+      values.lines.forEach((line, idx) => {
+        const product = productsById.get(line.product_id.trim());
+        if (product?.lot_tracking_required === false) {
+          nonLotLineIndices.add(idx);
+        }
+      });
       const bannerMessage = applyAdjustmentFormApiError(
         error,
         setError,
         values.transaction_type,
-        values.reason_code.trim() === ADJUSTMENT_REASON_OTHER
+        values.reason_code.trim() === ADJUSTMENT_REASON_OTHER,
+        {
+          lineCount: values.lines.length,
+          nonLotLineIndices,
+        }
       );
       if (bannerMessage) {
-        setSubmitError(errorFeedback(error, bannerMessage));
+        setSubmitError(
+          inventoryFormErrorFeedback(
+            error,
+            bannerMessage,
+            'Could not save stock update'
+          )
+        );
       }
     }
   };
@@ -1174,10 +1200,33 @@ export function useAdjustmentForm({
         if (scanSessionRef.current !== session) {
           return;
         }
-        const message = formatApiErrorMessage(
-          error,
-          'Could not resolve the scanned barcode.'
-        );
+        const message =
+          error instanceof ApiClientError && error.code === 'FORBIDDEN_BRANCH'
+            ? formatFriendlyApiErrorMessage(
+                error,
+                'You do not have access to look up barcodes for this branch.'
+              )
+            : error instanceof ApiClientError &&
+                (error.code === 'FORBIDDEN' || error.status === 403)
+              ? formatFriendlyApiErrorMessage(
+                  error,
+                  'You do not have permission to look up barcodes.'
+                )
+              : error instanceof ApiClientError &&
+                  (error.code === 'VALIDATION_ERROR' || error.status === 422)
+                ? formatFriendlyApiErrorMessage(
+                    error,
+                    'Could not resolve the scanned barcode.',
+                    error.details
+                      .filter(
+                        (detail) => !isTechnicalProtocolField(detail.field)
+                      )
+                      .map((detail) => detail.issue)
+                  )
+                : formatFriendlyApiErrorMessage(
+                    error,
+                    'Could not resolve the scanned barcode.'
+                  );
         setScanFeedback({
           variant: 'danger',
           message,
@@ -1241,12 +1290,18 @@ export function useAdjustmentForm({
     }
   };
 
-  const lookupsErrorMessage = hasLookupsError
-    ? formatApiErrorMessage(
-        lookupsError,
-        'Unable to load shelf locations or recent stock entries.'
-      )
-    : undefined;
+  const lookupsErrorFeedback = hasLookupsError
+    ? queryErrorFeedback(lookupsError, {
+        fallbackTitle: 'Could not load shelf locations',
+        fallbackMessage:
+          'Unable to load shelf locations or recent stock entries.',
+      })
+    : null;
+  const lookupsErrorMessage = lookupsErrorFeedback?.message;
+  const isRetryingLookups =
+    locationsQuery.isFetching ||
+    (loadTargets &&
+      (reversalsQuery.isFetching || targetQueries.some((q) => q.isFetching)));
 
   const headerProps = {
     transactionType,
@@ -1318,7 +1373,9 @@ export function useAdjustmentForm({
     isLoadingLookups,
     hasLookupsError,
     lookupsErrorMessage,
-    lookupSupportRef: getServerSupportTraceId(lookupsError),
+    lookupsErrorFeedback,
+    isRetryingLookups,
+    lookupSupportRef: lookupsErrorFeedback?.supportRef,
     linesError,
     readOnlyNotice,
     showScanBar,

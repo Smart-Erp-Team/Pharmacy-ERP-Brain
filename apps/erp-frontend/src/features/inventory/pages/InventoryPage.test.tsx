@@ -276,7 +276,7 @@ describe('InventoryPage Integration (Task 3 — 2 Daily Tabs)', () => {
       throw new Error('Expected posted ledger row for TXN-2026-000002');
     }
     await user.click(
-      within(postedRow).getByRole('button', { name: 'View details' })
+      within(postedRow).getByRole('button', { name: 'TXN-2026-000002' })
     );
 
     const detailDialog = await screen.findByRole('dialog');
@@ -305,7 +305,7 @@ describe('InventoryPage Integration (Task 3 — 2 Daily Tabs)', () => {
       screen.getByLabelText('Custom reason'),
       'AUDIT_REVERT_TEST'
     );
-    await user.click(screen.getByRole('button', { name: 'Confirm Undo' }));
+    await user.click(screen.getByRole('button', { name: 'Undo stock entry' }));
 
     expect(await screen.findByText('Add Stock')).toBeDefined();
 
@@ -337,7 +337,7 @@ describe('InventoryPage Integration (Task 3 — 2 Daily Tabs)', () => {
     ).toBeDefined();
 
     await user.type(within(line1).getByLabelText('Quantity'), '15');
-    await user.type(within(line1).getByLabelText('Unit cost'), '65');
+    await user.type(within(line1).getByLabelText('Unit cost (EGP)'), '65');
 
     await user.click(screen.getByRole('button', { name: 'Save Stock Update' }));
     await user.click(

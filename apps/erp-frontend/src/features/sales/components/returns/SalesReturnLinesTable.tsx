@@ -50,52 +50,57 @@ export function SalesReturnLinesTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {lines.map((line) => (
-              <TableRow key={line.return_line_id}>
-                <TableCell printLabel="Product">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-text font-semibold">
-                      {line.product_name ?? 'Unavailable'}
-                    </span>
-                    <span className="text-text-muted">
-                      {line.product_sku ?? line.product_id}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell printLabel="Batch">
-                  {line.batch_number ?? line.batch_id}
-                </TableCell>
-                <TableCell printLabel="Destination Location">
-                  {line.destination_location_code ??
-                    line.destination_location_id}
-                </TableCell>
-                <TableCell printLabel="Disposition">
-                  <Badge
-                    variant={getDispositionBadgeVariant(line.disposition)}
-                    dot
+            {lines.map((line) => {
+              const productName = line.product_name ?? 'Unavailable';
+              return (
+                <TableRow key={line.return_line_id}>
+                  <TableCell printLabel="Product">
+                    <div className="flex max-w-[240px] flex-col gap-0.5">
+                      <span
+                        title={productName}
+                        className="text-text truncate font-semibold"
+                      >
+                        {productName}
+                      </span>
+                      <span className="text-text-muted">
+                        {line.product_sku ?? 'SKU unavailable'}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell printLabel="Batch">
+                    {line.batch_number ?? 'Batch unavailable'}
+                  </TableCell>
+                  <TableCell printLabel="Destination Location">
+                    {line.destination_location_code ?? 'Location unavailable'}
+                  </TableCell>
+                  <TableCell printLabel="Disposition">
+                    <Badge
+                      variant={getDispositionBadgeVariant(line.disposition)}
+                      dot
+                    >
+                      {getReturnDispositionLabel(line.disposition)}
+                    </Badge>
+                  </TableCell>
+                  <TableCell
+                    printLabel="Quantity (base units)"
+                    numeric
+                    className="font-semibold tabular-nums"
                   >
-                    {getReturnDispositionLabel(line.disposition)}
-                  </Badge>
-                </TableCell>
-                <TableCell
-                  printLabel="Quantity (base units)"
-                  numeric
-                  className="font-semibold tabular-nums"
-                >
-                  {formatQuantityValue(line.quantity_base)} base units
-                </TableCell>
-                <TableCell
-                  printLabel="Refund Amount"
-                  numeric
-                  className="font-semibold tabular-nums"
-                >
-                  {formatCurrencyAmount(
-                    line.refund_amount,
-                    currencyCode ?? 'EGP'
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
+                    {formatQuantityValue(line.quantity_base)} base units
+                  </TableCell>
+                  <TableCell
+                    printLabel="Refund Amount"
+                    numeric
+                    className="font-semibold tabular-nums"
+                  >
+                    {formatCurrencyAmount(
+                      line.refund_amount,
+                      currencyCode ?? 'EGP'
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       )}

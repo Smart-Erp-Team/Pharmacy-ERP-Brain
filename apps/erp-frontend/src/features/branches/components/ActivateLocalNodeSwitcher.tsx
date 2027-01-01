@@ -15,15 +15,15 @@ export function ActivateLocalNodeSwitcher({
   const isCloud = activeNode === 'cloud';
   const isBranchLocal = activeNode === 'branchLocal';
   const baseClasses =
-    'focus-visible:ring-primary/40 inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-body-sm font-semibold transition-all focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
-  const activeClasses = 'bg-surface text-text shadow-sm ring-1 ring-border';
+    'focus-visible:ring-primary/30 inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-sm px-3 text-body-sm font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55';
+  const activeClasses = 'bg-surface text-text shadow-xs ring-1 ring-border';
   const inactiveClasses = 'text-text-secondary hover:text-text';
 
   return (
     <div
       role="group"
-      aria-label="Target API node"
-      className="border-border bg-background mt-4 grid grid-cols-2 gap-1 rounded-lg border p-1"
+      aria-label="Connection mode"
+      className="border-border bg-background mt-4 grid grid-cols-2 gap-1 rounded-md border p-1"
     >
       <button
         type="button"

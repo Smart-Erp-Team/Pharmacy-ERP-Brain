@@ -1,14 +1,12 @@
 import { Plus } from 'lucide-react';
-import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { PageHeading } from '../../../components/ui/PageHeading';
-import { Pagination } from '../../../components/ui/Pagination';
-import { ResetPasswordModal } from '../components/ResetPasswordModal';
-import { RevokeSessionsModal } from '../components/RevokeSessionsModal';
-import { UserFormModal } from '../components/UserFormModal';
 import { UsersFilterBar } from '../components/UsersFilterBar';
+import { UsersPageBanners } from '../components/UsersPageBanners';
+import { UsersPageFooter } from '../components/UsersPageFooter';
+import { UsersPageModals } from '../components/UsersPageModals';
 import { UsersTable } from '../components/UsersTable';
 import { useUsersPageState } from '../hooks/useUsersPageState';
 
@@ -24,32 +22,22 @@ export function UsersPage({
   const state = useUsersPageState();
   const { usersQuery, filteredUsers, page, pageSize, totalCount, hasNextPage } =
     state;
-
-  const showPagination =
+  const openCreateModal = () =>
+    state.canWrite &&
     state.canQueryUsers &&
-    !usersQuery.isLoading &&
-    !usersQuery.isError &&
-    !state.hasClientSearch &&
-    (filteredUsers.length > 0 || page > 1 || hasNextPage);
-
-  const openCreateModal = () => {
-    if (state.canWrite && state.canQueryUsers) {
-      state.setFormModalState({ open: true, user: null });
-    }
-  };
+    state.setFormModalState({ open: true, user: null });
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {!embedded ? (
         <PageHeading
-          eyebrow="Management"
           title="User Accounts"
           description="Manage user accounts, roles, branch access scope, and session security."
           actions={
             state.canWrite ? (
               <Button
                 variant="primary"
-                leadingIcon={<Plus className="h-4 w-4" />}
+                leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                 onClick={openCreateModal}
               >
                 Add user
@@ -58,16 +46,13 @@ export function UsersPage({
           }
         />
       ) : null}
-      {!state.canWrite ? (
-        <Alert variant="info" title="Read-only mode">
-          User account changes require the Cloud deployment.
-        </Alert>
-      ) : !state.isOrgAdmin ? (
-        <Alert variant="info" title="Assigned branch administration">
-          You can manage Pharmacist and Cashier accounts within your assigned
-          branches. Admin and organization-wide (ALL) accounts are read-only.
-        </Alert>
-      ) : null}
+      <UsersPageBanners
+        canWrite={state.canWrite}
+        isOrgAdmin={state.isOrgAdmin}
+        missingEmployeesError={state.missingEmployeesError}
+        isRetryingMissingEmployees={state.isRetryingMissingEmployees}
+        onRetryMissingEmployees={state.onRetryMissingEmployees}
+      />
       <Card>
         <UsersFilterBar
           hasActiveFilters={state.hasActiveFilters}
@@ -105,8 +90,8 @@ export function UsersPage({
             referenceNowMs={state.referenceNowMs}
             isLoading={usersQuery.isLoading}
             isUpdating={state.isUpdating}
-            errorMessage={state.queryErrorMessage}
-            supportRef={state.querySupportRef}
+            isRetrying={usersQuery.isFetching}
+            queryError={state.queryError}
             togglingUserIds={state.togglingUserIds}
             hasActiveFilters={state.hasActiveFilters}
             onRetry={() => void usersQuery.refetch()}
@@ -115,38 +100,25 @@ export function UsersPage({
             onEdit={state.handleOpenEdit}
             onResetPassword={state.handleOpenResetPassword}
             onRevokeSessions={state.handleOpenRevokeSessions}
-            onToggleActive={(user, nextActive) =>
-              void state.handleToggleActive(user, nextActive)
-            }
+            onToggleActive={state.requestStatusChange}
           />
         )}
-
-        {state.hasClientSearch &&
-        !usersQuery.isLoading &&
-        !usersQuery.isError ? (
-          <div className="border-border text-body-sm text-text-secondary border-t px-4 py-2">
-            {hasNextPage
-              ? `Showing ${filteredUsers.length} matching accounts from the first ${pageSize}. Refine your search or filter by branch.`
-              : `Showing ${filteredUsers.length} matching ${filteredUsers.length === 1 ? 'account' : 'accounts'}.`}
-          </div>
-        ) : null}
-
-        {showPagination ? (
-          <Pagination
-            className="border-border border-t px-4 py-3"
-            page={page}
-            pageSize={pageSize}
-            itemCount={totalCount}
-            hasNextPage={hasNextPage}
-            isDisabled={usersQuery.isPlaceholderData}
-            onPageChange={state.handlePageChange}
-          />
-        ) : null}
+        <UsersPageFooter
+          isLoaded={!usersQuery.isLoading && !usersQuery.isError}
+          hasClientSearch={state.hasClientSearch}
+          canQueryUsers={state.canQueryUsers}
+          filteredCount={filteredUsers.length}
+          page={page}
+          pageSize={pageSize}
+          totalCount={totalCount}
+          hasNextPage={hasNextPage}
+          isPlaceholderData={usersQuery.isPlaceholderData}
+          onPageChange={state.handlePageChange}
+        />
       </Card>
-
-      <UserFormModal
-        open={state.canWrite && state.formModalState.open}
-        user={state.formModalState.user}
+      <UsersPageModals
+        canWrite={state.canWrite}
+        formModalState={state.formModalState}
         eligibleEmployees={state.eligibleEmployees}
         getEmployeeDisplay={state.getEmployeeDisplay}
         employeesDirectory={state.employeesDirectory}
@@ -155,24 +127,19 @@ export function UsersPage({
         isOrgAdmin={state.isOrgAdmin}
         allowedBranchIds={state.allowedBranchIds}
         onAddNewStaff={onAddNewStaff}
-        onClose={() => state.setFormModalState({ open: false, user: null })}
+        onCloseFormModal={() =>
+          state.setFormModalState({ open: false, user: null })
+        }
+        resetPasswordUser={state.resetPasswordUser}
+        onCloseResetPassword={() => state.setResetPasswordUser(null)}
+        revokeSessionsUser={state.revokeSessionsUser}
+        onCloseRevokeSessions={() => state.setRevokeSessionsUser(null)}
+        pendingStatusChange={state.pendingStatusChange}
+        togglingUserIds={state.togglingUserIds}
+        statusChangeError={state.statusChangeError}
+        onCancelStatusChange={state.cancelStatusChange}
+        onConfirmStatusChange={() => void state.confirmStatusChange()}
       />
-
-      {state.canWrite && state.resetPasswordUser ? (
-        <ResetPasswordModal
-          key={state.resetPasswordUser.user_id}
-          user={state.resetPasswordUser}
-          onClose={() => state.setResetPasswordUser(null)}
-        />
-      ) : null}
-
-      {state.canWrite && state.revokeSessionsUser ? (
-        <RevokeSessionsModal
-          key={state.revokeSessionsUser.user_id}
-          user={state.revokeSessionsUser}
-          onClose={() => state.setRevokeSessionsUser(null)}
-        />
-      ) : null}
     </div>
   );
 }

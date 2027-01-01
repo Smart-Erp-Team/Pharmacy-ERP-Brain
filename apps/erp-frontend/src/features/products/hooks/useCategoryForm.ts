@@ -1,13 +1,13 @@
 import { useId, useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import {
-  errorFeedback,
-  type ErrorFeedback,
-} from '../../../lib/api/errorFormatting';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { toast } from '../../../lib/toast';
 import type { ProductCategory } from '../../../types/api';
-import { applyCategoryFormApiError } from '../schemas/catalogErrorMapper';
+import {
+  applyCategoryFormApiError,
+  catalogFormErrorFeedback,
+} from '../schemas/catalogErrorMapper';
 import {
   categoryDtoToFormValues,
   createCategoryFormSchema,
@@ -116,11 +116,25 @@ export function useCategoryForm({
     setSubmitError(null);
     try {
       if (category) {
-        await patchMutation.mutateAsync({
+        const payload = toCategoryPatchPayload(values, category);
+        const updated = await patchMutation.mutateAsync({
           categoryId: category.category_id,
-          payload: toCategoryPatchPayload(values, category),
+          payload,
         });
-        toast.success(`Category "${values.name.trim()}" updated`);
+        const retainedFields: string[] = [];
+        if (payload.parent_category_id === null && updated.parent_category_id) {
+          retainedFields.push('parent category');
+        }
+        if (payload.description === null && updated.description) {
+          retainedFields.push('description');
+        }
+        if (retainedFields.length > 0) {
+          toast.info(
+            `Category "${updated.name}" updated, but the server kept existing values for: ${retainedFields.join(', ')}.`
+          );
+        } else {
+          toast.success(`Category "${updated.name}" updated`);
+        }
       } else {
         await createMutation.mutateAsync({
           payload: toCategoryCreatePayload(values),
@@ -131,7 +145,9 @@ export function useCategoryForm({
     } catch (error) {
       const formError = applyCategoryFormApiError(error, setError);
       if (formError) {
-        setSubmitError(errorFeedback(error, formError));
+        setSubmitError(
+          catalogFormErrorFeedback(error, formError, 'Could not save category')
+        );
       }
     }
   });

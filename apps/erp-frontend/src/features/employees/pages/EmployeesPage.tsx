@@ -1,19 +1,15 @@
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Pagination } from '../../../components/ui/Pagination';
-import { EmployeeDeactivateConfirmModal } from '../components/EmployeeDeactivateConfirmModal';
-import { EmployeeFormModal } from '../components/EmployeeFormModal';
+import { TableCardFooter } from '../../../components/ui/TableCardFooter';
+import type { Employee } from '../../../types/api';
 import { EmployeesFilterBar } from '../components/EmployeesFilterBar';
+import { EmployeesPageModals } from '../components/EmployeesPageModals';
 import { EmployeesTable } from '../components/EmployeesTable';
 import { useEmployeesPageState } from '../hooks/useEmployeesPageState';
-import type { Employee } from '../../../types/api';
 
 export interface EmployeesPageProps {
   readonly embedded?: boolean;
@@ -29,12 +25,6 @@ export function EmployeesPage({
   onGoToLoginAccounts,
 }: EmployeesPageProps = {}) {
   const state = useEmployeesPageState({ onGoToLoginAccounts });
-  const queryErrorMessage = state.employeesQuery.isError
-    ? formatApiErrorMessage(
-        state.employeesQuery.error,
-        'Unable to load employees.'
-      )
-    : null;
   const hasActiveFilters =
     state.searchTerm.trim().length > 0 ||
     state.branchFilter !== '' ||
@@ -46,27 +36,25 @@ export function EmployeesPage({
   const isBranchesLoading =
     state.branchesQuery.isPending ||
     (state.branchesQuery.isError && state.branchesQuery.isFetching);
-  const isDeactivating =
-    state.pendingDeactivateEmployee !== null &&
-    state.togglingEmployeeIds.includes(
-      state.pendingDeactivateEmployee.employee_id
-    );
+  const pending = state.pendingStatusChange;
+  const isUpdatingStatus =
+    pending !== null &&
+    state.togglingEmployeeIds.includes(pending.employee.employee_id);
+  const openAddEmployee = () =>
+    state.setFormModalState({ open: true, employee: null });
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {!embedded ? (
         <PageHeading
-          eyebrow="Management"
           title="Employees"
           description="Manage employees, home branch assignments, job roles, and account status."
           actions={
             state.canWrite ? (
               <Button
                 variant="primary"
-                leadingIcon={<Plus className="h-4 w-4" />}
-                onClick={() =>
-                  state.setFormModalState({ open: true, employee: null })
-                }
+                leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                onClick={openAddEmployee}
               >
                 Add employee
               </Button>
@@ -74,13 +62,11 @@ export function EmployeesPage({
           }
         />
       ) : null}
-
       {!state.canWrite ? (
         <Alert variant="info" title="Read-only mode">
-          Employee changes require the Cloud deployment.
+          Employee changes require Central Office.
         </Alert>
       ) : null}
-
       <Card>
         <EmployeesFilterBar
           hasActiveFilters={hasActiveFilters}
@@ -94,63 +80,58 @@ export function EmployeesPage({
           onBranchChange={state.handleBranchChange}
           onStatusChange={state.handleStatusChange}
         />
-
         <EmployeesTable
           employees={state.employees}
           getBranchLabel={state.getBranchLabel}
           getEmployeeProtectionReason={state.getEmployeeProtectionReason}
           isLoading={state.employeesQuery.isPending}
           isUpdating={state.isUpdating}
-          errorMessage={queryErrorMessage}
-          supportRef={getServerSupportTraceId(state.employeesQuery.error)}
+          isRetrying={state.employeesQuery.isFetching}
+          queryError={state.queryError}
           togglingEmployeeIds={state.togglingEmployeeIds}
           hasActiveFilters={hasActiveFilters}
           canWrite={state.canWrite}
           onRetry={() => void state.employeesQuery.refetch()}
           onResetFilters={state.resetFilters}
-          onAddEmployee={() =>
-            state.setFormModalState({ open: true, employee: null })
-          }
+          onAddEmployee={openAddEmployee}
           onEdit={(employee) =>
             state.setFormModalState({ open: true, employee })
           }
           linkedEmployeeIds={linkedEmployeeIds}
           onCreateLogin={onCreateLogin}
-          onToggleActive={(employee, nextActive) =>
-            void state.handleToggleActive(employee, nextActive)
-          }
+          onToggleActive={state.requestStatusChange}
         />
-
         {showPagination ? (
-          <Pagination
-            className="border-border border-t px-4 py-3"
-            page={state.page}
-            pageSize={state.pageSize}
-            itemCount={state.totalCount}
-            hasNextPage={state.hasNextPage}
-            isDisabled={state.employeesQuery.isPlaceholderData}
-            onPageChange={state.handlePageChange}
-          />
+          <TableCardFooter>
+            <Pagination
+              page={state.page}
+              pageSize={state.pageSize}
+              itemCount={state.totalCount}
+              hasNextPage={state.hasNextPage}
+              isDisabled={state.employeesQuery.isPlaceholderData}
+              onPageChange={state.handlePageChange}
+            />
+          </TableCardFooter>
         ) : null}
       </Card>
-
-      <EmployeeFormModal
-        open={state.canWrite && state.formModalState.open}
-        employee={state.formModalState.employee}
+      <EmployeesPageModals
+        canWrite={state.canWrite}
+        formOpen={state.formModalState.open}
+        editingEmployee={state.formModalState.employee}
         branches={state.branches}
         isBranchesLoading={isBranchesLoading}
         isBranchesError={state.branchesQuery.isError}
+        branchesError={state.branchesError}
         isRetryingBranches={state.branchesQuery.isFetching}
         onRetryBranches={() => void state.branchesQuery.refetch()}
-        onClose={() => state.setFormModalState({ open: false, employee: null })}
-      />
-
-      <EmployeeDeactivateConfirmModal
-        employee={state.canWrite ? state.pendingDeactivateEmployee : null}
-        isPending={isDeactivating}
-        errorMessage={state.deactivateError}
-        onCancel={state.cancelDeactivateEmployee}
-        onConfirm={() => void state.confirmDeactivateEmployee()}
+        onCloseForm={() =>
+          state.setFormModalState({ open: false, employee: null })
+        }
+        pendingStatusChange={pending}
+        isUpdatingStatus={isUpdatingStatus}
+        statusChangeError={state.statusChangeError}
+        onCancelStatusChange={state.cancelStatusChange}
+        onConfirmStatusChange={() => void state.confirmStatusChange()}
       />
     </div>
   );

@@ -3,6 +3,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
 import { Toggle } from '../../../components/ui/Toggle';
+import { getLocationTypeLabel } from '../../../lib/formatters/enumLabels';
 import type { InventoryLocation } from '../../../types/api';
 import { LOCATION_TYPE_BADGE_VARIANT } from '../hooks/useInventoryBranchSelector';
 
@@ -29,7 +30,7 @@ export function LocationTableRow({
       <TableCell className="font-medium">{location.name}</TableCell>
       <TableCell>
         <Badge variant={LOCATION_TYPE_BADGE_VARIANT[location.location_type]}>
-          {location.location_type}
+          {getLocationTypeLabel(location.location_type)}
         </Badge>
       </TableCell>
       <TableCell>

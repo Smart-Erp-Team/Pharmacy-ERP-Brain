@@ -32,11 +32,11 @@ export function Select({
   const describedBy = error ? errorId : hint ? hintId : undefined;
 
   const selectClasses = [
-    'h-9 w-full shadow-[0_1px_2px_rgba(16,24,40,0.03)] cursor-pointer appearance-none rounded-sm border bg-surface pr-9 pl-3 text-body text-text',
-    'transition-colors focus:border-primary focus:ring-2 focus:ring-primary/25 focus:outline-none',
+    'h-9 w-full shadow-xs cursor-pointer appearance-none rounded-sm border bg-surface pr-9 pl-3 text-body-sm text-text',
+    'transition-colors duration-150 focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none',
     'disabled:cursor-not-allowed disabled:bg-background disabled:text-text-muted',
     error
-      ? 'border-danger'
+      ? 'border-danger focus:border-danger focus:ring-danger/20'
       : 'border-border-strong enabled:hover:border-text-muted/70',
     className,
   ]
@@ -46,9 +46,22 @@ export function Select({
   return (
     <div className="flex flex-col gap-1.5">
       {label ? (
-        <label htmlFor={selectId} className="text-body text-text font-semibold">
-          {label}
-        </label>
+        <div className="flex items-center gap-0.5">
+          <label
+            htmlFor={selectId}
+            className="text-body-sm text-text font-medium"
+          >
+            {label}
+          </label>
+          {rest.required ? (
+            <span
+              aria-hidden="true"
+              className="text-body-sm text-danger font-semibold"
+            >
+              *
+            </span>
+          ) : null}
+        </div>
       ) : null}
       <div className="relative">
         <select

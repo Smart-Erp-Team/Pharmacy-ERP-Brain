@@ -27,18 +27,23 @@ export function CheckoutChangePreviewBox({
       ? calculateChangePreview(grandTotal, parsedPaid)
       : null;
 
+  const containerTone =
+    shortfallPreview !== null
+      ? 'border-danger/25 bg-danger-soft/50'
+      : changePreview !== null
+        ? 'border-success/25 bg-success-soft/50'
+        : 'border-border bg-surface';
+
   return (
     <div
       data-testid="checkout-change-preview"
-      className="border-border bg-surface flex items-center justify-between rounded-md border px-3.5 py-2.5"
+      className={`flex items-center justify-between rounded-md border px-4 py-3 transition-colors duration-150 ${containerTone}`}
     >
-      <div className="flex flex-col gap-0.5">
-        <span className="text-body text-text font-semibold">
-          {shortfallPreview !== null ? 'Remaining Due' : 'Change to Return'}
-        </span>
-      </div>
+      <span className="text-body text-text font-semibold">
+        {shortfallPreview !== null ? 'Remaining Due' : 'Change to Return'}
+      </span>
       <span
-        className={`text-title tabular-nums ${shortfallPreview !== null ? 'text-danger' : 'text-success'}`}
+        className={`text-title font-bold tabular-nums ${shortfallPreview !== null ? 'text-danger' : 'text-success'}`}
       >
         {changePreview !== null
           ? formatCurrencyAmount(changePreview, currencyCode)

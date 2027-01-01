@@ -1,14 +1,14 @@
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../../lib/api/errorFormatting';
+import { type ErrorFeedback } from '../../../../lib/api/errorFormatting';
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { ApiClientError } from '../../../../lib/api/client';
 import { toast } from '../../../../lib/toast';
 import { Button } from '../../../../components/ui/Button';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { SalesOrder } from '../../../../types/api';
+import { salesKeys } from '../../hooks/salesKeys';
 import { useReplaceSalesOrderLinesMutation } from '../../hooks/useSalesOrders';
 import { ORDER_LINES_EDITOR_ANCHOR_ID } from '../checkout/OrderOutOfStockAlert';
 import { sanitizeLineShortageMap } from '../../schemas/checkoutErrorMapper';
@@ -16,7 +16,10 @@ import {
   evaluateSavedDraftRepricing,
   upsertPickedOrderLine,
 } from '../../schemas/checkoutSchema';
-import { applySalesOrderLinesApiError } from '../../schemas/salesOrderErrorMapper';
+import {
+  applySalesOrderLinesApiError,
+  formatSalesOrderMutationErrorFeedback,
+} from '../../schemas/salesOrderErrorMapper';
 import {
   orderLinesToFormValues,
   salesOrderLinesFormSchema,
@@ -46,6 +49,7 @@ export function OrderLinesEditor({
   onDirtyChange,
   onRepricingDetected,
 }: OrderLinesEditorProps) {
+  const queryClient = useQueryClient();
   const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const replaceMutation = useReplaceSalesOrderLinesMutation();
   const { control, register, handleSubmit, setError, reset, formState } =
@@ -86,8 +90,27 @@ export function OrderLinesEditor({
       reset({ lines: orderLinesToFormValues(updated.lines) });
       toast.success('Draft lines updated with server pricing.');
     } catch (error: unknown) {
+      if (
+        error instanceof ApiClientError &&
+        error.code === 'INVALID_STATE_TRANSITION'
+      ) {
+        void Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.orders.detail(order.sales_order_id),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.orders.lists(),
+          }),
+        ]);
+      }
       const message = applySalesOrderLinesApiError(error, setError);
-      setSubmitError(errorFeedback(error, message));
+      setSubmitError(
+        formatSalesOrderMutationErrorFeedback(
+          error,
+          message,
+          'Could not update draft lines'
+        )
+      );
     }
   };
   const sanitizedLineErrors = externalLineErrors
@@ -95,9 +118,8 @@ export function OrderLinesEditor({
     : undefined;
   const pending = isSubmitting || replaceMutation.isPending;
   const linesError =
-    errors.lines && !Array.isArray(errors.lines)
-      ? errors.lines.message
-      : undefined;
+    errors.lines?.root?.message ??
+    (!Array.isArray(errors.lines) ? errors.lines?.message : undefined);
 
   return (
     <fieldset disabled={pending} className="flex min-w-0 flex-col gap-4">
@@ -117,7 +139,9 @@ export function OrderLinesEditor({
           />
           <form onSubmit={handleSubmit(onSubmit)} noValidate>
             <OrderFormAlerts
-              submitErrorTitle="Could not update draft lines"
+              submitErrorTitle={
+                submitError?.title ?? 'Could not update draft lines'
+              }
               submitError={submitError}
               linesError={linesError}
             />

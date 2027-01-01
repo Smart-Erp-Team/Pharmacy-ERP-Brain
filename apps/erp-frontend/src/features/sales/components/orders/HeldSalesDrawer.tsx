@@ -4,9 +4,10 @@ import { EmptyState } from '../../../../components/ui/EmptyState';
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Modal } from '../../../../components/ui/Modal';
 import { Skeleton } from '../../../../components/ui/Skeleton';
-import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
+import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { formatUtcTimestamp } from '../../../../lib/dateUtils';
 import { useSalesOrdersQuery } from '../../hooks/useSalesOrders';
+import { formatSalesOrderQueryError } from '../../schemas/salesOrderErrorMapper';
 import { formatCurrencyAmount } from '../../schemas/salesOrderSchema';
 import { CancelOrderModal } from './CancelOrderModal';
 
@@ -39,6 +40,10 @@ export function HeldSalesDrawer({
     { enabled: open && Boolean(branchId) }
   );
   const items = heldQuery.data?.items ?? [];
+  const showSkeleton = useDelayedLoading(heldQuery.isPending);
+  const heldErrorView = heldQuery.isError
+    ? formatSalesOrderQueryError(heldQuery.error, 'Could not load held sales')
+    : null;
 
   return (
     <>
@@ -56,18 +61,33 @@ export function HeldSalesDrawer({
         }
       >
         {heldQuery.isPending ? (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-14 w-full" />
-            <Skeleton className="h-14 w-full" />
-          </div>
-        ) : heldQuery.isError ? (
+          showSkeleton ? (
+            <div
+              role="status"
+              aria-busy="true"
+              aria-label="Loading held sales"
+              className="flex flex-col gap-2"
+            >
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
+          ) : (
+            <div aria-busy="true" className="min-h-28" />
+          )
+        ) : heldErrorView ? (
           <ErrorAlert
-            title="Could not load held sales"
+            title={heldErrorView.title}
             error={{
-              message: 'Unable to load held sales right now.',
-              supportRef: getServerSupportTraceId(heldQuery.error),
+              title: heldErrorView.title,
+              message: heldErrorView.message,
+              supportRef: heldErrorView.supportRef,
+              isRetryable: heldErrorView.retryable,
             }}
-            onRetry={() => void heldQuery.refetch()}
+            onRetry={
+              heldErrorView.retryable
+                ? () => void heldQuery.refetch()
+                : undefined
+            }
           />
         ) : items.length === 0 ? (
           <EmptyState

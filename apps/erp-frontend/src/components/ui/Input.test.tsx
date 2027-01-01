@@ -60,10 +60,22 @@ it('reveals and masks the original password input without submitting or losing i
     </form>
   );
   const secret = screen.getByLabelText('Secret');
-  await user.click(screen.getByRole('button', { name: 'Show password' }));
+  const showBtn = screen.getByRole('button', { name: 'Show password' });
+  expect(showBtn.getAttribute('title')).toBe('Show password');
+  await user.click(showBtn);
   expect(secret).toHaveProperty('type', 'text');
-  await user.click(screen.getByRole('button', { name: 'Hide password' }));
+  const hideBtn = screen.getByRole('button', { name: 'Hide password' });
+  expect(hideBtn.getAttribute('title')).toBe('Hide password');
+  await user.click(hideBtn);
   expect(secret).toHaveProperty('type', 'password');
   expect(secret).toHaveProperty('value', 'demo');
   expect(submit).not.toHaveBeenCalled();
+});
+
+it('renders a visual required marker without changing accessible name and supports suffix', () => {
+  render(<Input label="Tax rate" required suffix="%" />);
+  const input = screen.getByLabelText('Tax rate');
+  expect(input).toHaveProperty('required', true);
+  expect(screen.getByText('*').getAttribute('aria-hidden')).toBe('true');
+  expect(screen.getByText('%')).toBeDefined();
 });

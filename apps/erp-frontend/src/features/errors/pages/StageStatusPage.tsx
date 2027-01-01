@@ -12,6 +12,7 @@ type StageStatusProps =
       pending: false;
       minStage: ErpStage;
       isStageTooLow: boolean;
+      isRetryable?: boolean;
       homePath: string;
       alertTitle: string;
       alertMessage: string;
@@ -27,12 +28,12 @@ export function StageStatusPage(props: StageStatusProps) {
         role="status"
         aria-live="polite"
         data-testid="stage-gate-loading"
-        className="flex min-h-[50vh] items-center justify-center p-6"
+        className="flex min-h-[55vh] items-center justify-center p-6"
       >
         <Card className="w-full max-w-lg">
           <div className="flex flex-col gap-4 p-6">
-            <p className="text-body text-text-secondary font-medium">
-              Checking server capabilities...
+            <p className="text-body-sm text-text-secondary font-medium">
+              Checking available features...
             </p>
             <Skeleton className="h-5 w-2/3" />
             <Skeleton className="h-16 w-full" />
@@ -47,10 +48,11 @@ export function StageStatusPage(props: StageStatusProps) {
   }
 
   const { homePath, alertTitle, alertMessage, isFetching, onRetry } = props;
+  const showRetry = props.isRetryable ?? !props.isStageTooLow;
   return (
     <div
       data-testid="stage-gate-unavailable"
-      className="flex min-h-[50vh] items-center justify-center p-6"
+      className="flex min-h-[55vh] items-center justify-center p-6"
     >
       <Card className="w-full max-w-lg">
         <CardHeader
@@ -72,13 +74,21 @@ export function StageStatusPage(props: StageStatusProps) {
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Link
               to={homePath}
-              className={buttonVariants({ variant: 'secondary' })}
+              className={buttonVariants({
+                variant: showRetry ? 'secondary' : 'primary',
+              })}
             >
               Back to overview
             </Link>
-            <Button variant="primary" isLoading={isFetching} onClick={onRetry}>
-              Retry
-            </Button>
+            {showRetry ? (
+              <Button
+                variant="primary"
+                isLoading={isFetching}
+                onClick={onRetry}
+              >
+                Retry
+              </Button>
+            ) : null}
           </div>
         </div>
       </Card>

@@ -1,7 +1,7 @@
-import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { useState } from 'react';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import { Pagination } from '../../../../components/ui/Pagination';
+import { TableCardFooter } from '../../../../components/ui/TableCardFooter';
 import { DEFAULT_PAGE_SIZE } from '../../../../lib/api/pagination';
 import { hasPermission } from '../../../../lib/auth/permissions';
 import { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
@@ -11,7 +11,7 @@ import {
 } from '../../hooks/useSalesBranches';
 import { useSalesReturnsHistoryFilters } from '../../hooks/useSalesReturnsHistoryFilters';
 import { useSalesReturnsHistoryList } from '../../hooks/useSalesReturnsHistoryList';
-import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
+import { describeSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
 import {
   buildSettleTargetFromDetail,
   canShowSettleRefundAction,
@@ -61,6 +61,13 @@ export function SalesReturnsHistoryCard({
     canShowSettleRefundAction(selected.status, selected.refund_status, scopes)
       ? buildSettleTargetFromDetail(selected, summaryQuery.data?.currency_code)
       : null;
+  const returnsError = returnsQuery.isError
+    ? describeSalesReturnQueryError(returnsQuery.error, {
+        fallbackTitle: 'Could not load sales returns',
+        fallbackMessage: 'Unable to load sales returns.',
+        resourceLabel: 'sales return records',
+      })
+    : null;
   return (
     <div className="flex flex-col gap-6">
       <SalesReturnsSummaryBar
@@ -98,15 +105,10 @@ export function SalesReturnsHistoryCard({
           isPending={returnsQuery.isPending}
           showSkeleton={list.showSkeleton}
           isUpdating={list.isUpdating}
-          supportRef={getServerSupportTraceId(returnsQuery.error)}
-          errorMessage={
-            returnsQuery.isError
-              ? formatSalesReturnQueryError(
-                  returnsQuery.error,
-                  'Unable to load sales returns.'
-                )
-              : null
-          }
+          supportRef={returnsError?.supportRef}
+          errorTitle={returnsError?.title}
+          isRetryable={returnsError?.isRetryable}
+          errorMessage={returnsError?.message ?? null}
           hasActiveFilters={filters.hasActiveFilters}
           canSettleRefund={canSettleRefund}
           isBranchLocal={isBranchLocal}
@@ -121,15 +123,16 @@ export function SalesReturnsHistoryCard({
           onClearFilters={filters.handleClearFilters}
         />
         {list.showPagination && pageData ? (
-          <Pagination
-            className="border-border border-t px-4 py-3"
-            page={filters.page}
-            pageSize={pageData.page_size || DEFAULT_PAGE_SIZE}
-            itemCount={pageData.total_count}
-            hasNextPage={list.hasNextPage}
-            isDisabled={returnsQuery.isPlaceholderData}
-            onPageChange={filters.setPage}
-          />
+          <TableCardFooter>
+            <Pagination
+              page={filters.page}
+              pageSize={pageData.page_size || DEFAULT_PAGE_SIZE}
+              itemCount={pageData.total_count}
+              hasNextPage={list.hasNextPage}
+              isDisabled={returnsQuery.isPlaceholderData}
+              onPageChange={filters.setPage}
+            />
+          </TableCardFooter>
         ) : null}
       </Card>
       <SettleRefundModal

@@ -2,7 +2,10 @@ import { useReturnWindowStart } from './useSalesBusinessDate';
 import { useSalesInvoicesQuery } from './useSalesInvoices';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../hooks/useDebouncedValue';
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
 import { useSalesBranches } from './useSalesBranches';
 import type { SalesInvoicesSummaryQueryParams } from '../../../types/api';
@@ -91,7 +94,10 @@ export function useSalesInvoicesFilters() {
     }
   }
 
-  const debouncedInvoiceNo = useDebouncedValue(filters.invoiceNo.trim());
+  const debouncedInvoiceNo = useDebouncedValue(
+    filters.invoiceNo.trim(),
+    DEFAULT_DEBOUNCE_DELAY_MS
+  );
   const effectiveBranchId = resolveBranch(filters.branchId) || undefined;
   const queryFilters = { ...filters, invoiceNo: debouncedInvoiceNo };
   const { page, setPage } = useSalesHistoryPage([
@@ -182,7 +188,7 @@ export function useSalesInvoicesFilters() {
 export function useReturnInvoicePicker(branchId: string) {
   const [search, setSearch] = useState('');
   const [recent, setRecent] = useState(true);
-  const invoiceNo = useDebouncedValue(search.trim());
+  const invoiceNo = useDebouncedValue(search.trim(), DEFAULT_DEBOUNCE_DELAY_MS);
   const fromDate = useReturnWindowStart(branchId);
   const { page, setPage } = useSalesHistoryPage([
     branchId,

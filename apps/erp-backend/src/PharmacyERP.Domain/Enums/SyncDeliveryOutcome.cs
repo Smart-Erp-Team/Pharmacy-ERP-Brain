@@ -10,5 +10,6 @@ public enum SyncDeliveryOutcome
     ALREADY_APPLIED = 2,
     CONFLICT = 3,
     FAILED = 4,
-    DISCARDED = 5
+    DISCARDED = 5,
+    PARKED = 6
 }

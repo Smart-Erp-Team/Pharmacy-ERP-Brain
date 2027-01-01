@@ -107,7 +107,7 @@ export function SalesReturnRefundsCard({
                   </div>
                 </TableCell>
                 <TableCell printLabel="Method">
-                  <Badge variant="neutral">
+                  <Badge variant="info">
                     {getPaymentMethodLabel(refund.method)}
                   </Badge>
                 </TableCell>

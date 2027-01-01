@@ -1,10 +1,7 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useInventorySummaryQuery } from '../hooks/useInventoryQueries';
 import {
   formatUnitCost,
@@ -56,7 +53,7 @@ export function StockBalanceBranchTotals({
             <div key={label}>
               <dt className="text-caption text-text-secondary">{label}</dt>
               <dd
-                className={`text-[15px] font-bold tabular-nums ${color ?? 'text-text'}`}
+                className={`text-title font-bold tabular-nums ${color ?? 'text-text'}`}
               >
                 {value}{' '}
                 {unit && (
@@ -67,20 +64,33 @@ export function StockBalanceBranchTotals({
           ))}
         </dl>
       ) : summary.isError ? (
-        <Alert
-          variant="warning"
-          supportRef={getServerSupportTraceId(summary.error)}
-        >
-          {formatApiErrorMessage(summary.error, 'Branch totals unavailable.')}{' '}
-          <Button
-            size="sm"
-            variant="secondary"
-            isLoading={summary.isFetching}
-            onClick={() => void summary.refetch()}
-          >
-            Retry branch totals
-          </Button>
-        </Alert>
+        (() => {
+          const feedback = queryErrorFeedback(summary.error, {
+            fallbackTitle: 'Branch totals unavailable',
+            fallbackMessage: 'Branch totals unavailable.',
+          });
+          return (
+            <Alert
+              variant="warning"
+              title={feedback.title}
+              supportRef={feedback.supportRef}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{feedback.message}</span>
+                {feedback.isRetryable ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    isLoading={summary.isFetching}
+                    onClick={() => void summary.refetch()}
+                  >
+                    Retry branch totals
+                  </Button>
+                ) : null}
+              </div>
+            </Alert>
+          );
+        })()
       ) : (
         <div role="status" aria-label="Loading branch totals">
           <Skeleton className="mb-3 h-14 w-full" />

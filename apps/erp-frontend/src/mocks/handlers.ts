@@ -23,6 +23,7 @@ import type {
   NormalizedApiErrorEnvelope,
   NormalizedCurrentUser,
 } from '../types/api';
+import { brainHandlers, resetMockBrainState } from './brainHandlers';
 import { branchHandlers } from './branchHandlers';
 import {
   dashboardHandlers,
@@ -63,6 +64,7 @@ export {
   PHARMACIST_MOCK_USER,
   getMockCapabilities,
   getMockLocalNodeState,
+  resetMockBrainState,
   resetMockCapabilities,
   resetMockDashboard,
   resetMockLocalNode,
@@ -476,6 +478,7 @@ export const handlers = [
     return HttpResponse.json(getMockCapabilities(), { status: 200 });
   }),
 
+  ...brainHandlers,
   ...branchHandlers,
   ...dashboardHandlers,
   ...employeeHandlers,

@@ -1,10 +1,10 @@
-import { buttonVariants } from '../../../../components/ui/buttonStyles';
-import { Eye } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
+import { Button } from '../../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
-import type { NormalizedSalesInvoiceSummary } from '../../../../types/api';
 import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
+import { createDetailReturnState } from '../../../../lib/navigationState';
+import type { NormalizedSalesInvoiceSummary } from '../../../../types/api';
 import {
   formatCurrencyAmount,
   formatPaymentStatusLabel,
@@ -17,6 +17,9 @@ export interface SalesInvoiceRowProps {
   invoice: NormalizedSalesInvoiceSummary;
   branchLabel: string;
   detailPath: string;
+  returnToPath?: string;
+  showActions?: boolean;
+  returnDisabledReason?: string | null;
   onReturn?: () => void;
 }
 
@@ -24,12 +27,31 @@ export function SalesInvoiceRow({
   invoice,
   branchLabel,
   detailPath,
+  returnToPath,
+  showActions = false,
+  returnDisabledReason,
   onReturn,
 }: SalesInvoiceRowProps) {
+  const detailState = returnToPath
+    ? createDetailReturnState(returnToPath, 'Back to Completed Sales')
+    : undefined;
+
+  const returnDisabled = !onReturn || Boolean(returnDisabledReason);
+  const returnHint = returnDisabled
+    ? (returnDisabledReason ??
+      (invoice.payment_status === 'REFUNDED'
+        ? 'Already fully refunded'
+        : 'Returns unavailable in this mode'))
+    : undefined;
+
   return (
     <TableRow>
       <TableCell className="font-mono font-semibold">
-        <Link to={detailPath} className="text-primary hover:underline">
+        <Link
+          to={detailPath}
+          state={detailState}
+          className="text-primary hover:underline"
+        >
           {invoice.invoice_no}
         </Link>
       </TableCell>
@@ -61,28 +83,22 @@ export function SalesInvoiceRow({
       <TableCell numeric className="font-sans tabular-nums">
         {formatCurrencyAmount(invoice.refunded_amount, invoice.currency_code)}
       </TableCell>
-      <TableCell>
-        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-          <Link
-            to={detailPath}
-            aria-label={`View invoice ${invoice.invoice_no}`}
-            className={buttonVariants({ variant: 'ghost', size: 'xs' })}
-          >
-            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            View details
-          </Link>
-          {onReturn ? (
-            <button
-              type="button"
-              onClick={onReturn}
-              aria-label={`Return invoice ${invoice.invoice_no}`}
-              className={buttonVariants({ variant: 'secondary', size: 'xs' })}
+      {showActions ? (
+        <TableCell className="text-right">
+          <span className="inline-flex" title={returnHint}>
+            <Button
+              variant="secondary"
+              size="xs"
+              className="min-w-20"
+              disabled={returnDisabled}
+              aria-description={returnHint}
+              onClick={returnDisabled ? undefined : onReturn}
             >
               Return
-            </button>
-          ) : null}
-        </div>
-      </TableCell>
+            </Button>
+          </span>
+        </TableCell>
+      ) : null}
     </TableRow>
   );
 }

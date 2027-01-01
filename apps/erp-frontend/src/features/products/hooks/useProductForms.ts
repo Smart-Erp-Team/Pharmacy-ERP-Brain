@@ -1,15 +1,13 @@
 import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import {
-  errorFeedback,
-  type ErrorFeedback,
-} from '../../../lib/api/errorFormatting';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { toast } from '../../../lib/toast';
 import type { Product, ProductCategory, ProductUom } from '../../../types/api';
 import {
   applyCreateProductFormApiError,
   applyEditProductFormApiError,
+  catalogFormErrorFeedback,
 } from '../schemas/catalogErrorMapper';
 import {
   createProductFormSchema,
@@ -38,6 +36,7 @@ export const EDIT_PRODUCT_TEXT_FIELDS = [
     placeholder: 'Panadol 500mg Tablets',
     maxLength: 180,
     type: 'text',
+    required: true,
   },
   {
     name: 'generic_name',
@@ -59,6 +58,7 @@ export const EDIT_PRODUCT_TEXT_FIELDS = [
     placeholder: '14',
     type: 'text',
     inputMode: 'decimal' as const,
+    required: true,
     hint: 'Percentage 0–100 (e.g. 14 for 14% VAT)',
   },
   {
@@ -67,6 +67,7 @@ export const EDIT_PRODUCT_TEXT_FIELDS = [
     placeholder: '30',
     type: 'text',
     inputMode: 'numeric' as const,
+    required: true,
     hint: 'Whole days between 0 and 3650',
   },
 ] as const;
@@ -75,7 +76,7 @@ export const EDIT_PRODUCT_TOGGLE_FIELDS = [
   {
     name: 'lot_tracking_required',
     label: 'Lot tracking required',
-    description: 'The same usage restrictions as the base UOM apply.',
+    description: 'The same usage restrictions as the base unit apply.',
   },
   {
     name: 'is_active',
@@ -308,7 +309,9 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
           includeTablet: values.has_tablet,
         });
         if (formError) {
-          setSubmitError(errorFeedback(error, formError));
+          setSubmitError(
+            catalogFormErrorFeedback(error, formError, 'Could not add medicine')
+          );
         }
       }
     })(event);
@@ -412,7 +415,9 @@ export function useEditProductForm({
     } catch (error) {
       const formError = applyEditProductFormApiError(error, setError);
       if (formError) {
-        setSubmitError(errorFeedback(error, formError));
+        setSubmitError(
+          catalogFormErrorFeedback(error, formError, 'Could not update product')
+        );
       }
     }
   });

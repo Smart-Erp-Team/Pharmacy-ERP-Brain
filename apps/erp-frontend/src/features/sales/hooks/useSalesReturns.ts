@@ -60,6 +60,13 @@ import { salesKeys } from './salesKeys';
 
 export const CREATE_SALES_RETURN_OPERATION = 'sales-returns:create' as const;
 
+export class SalesReturnAttemptConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SalesReturnAttemptConflictError';
+  }
+}
+
 export function salesReturnAttemptScope(branchId: string, invoiceId: string) {
   return {
     branchId,
@@ -121,7 +128,8 @@ async function submitReturnAttempt(
   signature: string,
   submit: (key: string) => Promise<NormalizedSalesReturn>,
   idempotencyKey?: string,
-  retryPendingKey?: string
+  retryPendingKey?: string,
+  conflictMessage = 'Resolve the pending sales return before posting another.'
 ) {
   const pending = posSessionStorage.getPendingAttempt(scope);
 
@@ -132,7 +140,7 @@ async function submitReturnAttempt(
       (pending.signature !== signature ||
         (explicitKey && explicitKey !== pending.idempotencyKey)))
   ) {
-    throw new Error('Resolve the pending sales return before posting another.');
+    throw new SalesReturnAttemptConflictError(conflictMessage);
   }
   const attempt =
     pending ??
@@ -353,7 +361,7 @@ export function useSettleSalesReturnRefundMutation(): UseMutationResult<
       const identity = JSON.stringify([scope, request, explicitKey]);
       if (active.current) {
         if (active.current.identity === identity) return active.current.result;
-        throw new Error(
+        throw new SalesReturnAttemptConflictError(
           'Resolve the pending refund before submitting another.'
         );
       }
@@ -367,10 +375,14 @@ export function useSettleSalesReturnRefundMutation(): UseMutationResult<
             { idempotencyKey: key }
           );
           if (settled.branch_id !== scope.branchId)
-            throw new Error('Settlement branch could not be verified.');
+            throw new SalesReturnAttemptConflictError(
+              'Settlement branch could not be verified.'
+            );
           return settled;
         },
-        explicitKey
+        explicitKey,
+        undefined,
+        'Resolve the pending refund before submitting another.'
       ).then(async (data) => {
         await invalidateSettledRefund(queryClient, data, variables);
         return data;

@@ -17,10 +17,15 @@ import userEvent from '@testing-library/user-event';
 import { DEFAULT_DEBOUNCE_DELAY_MS } from '../../../hooks/useDebouncedValue';
 import { DEFAULT_LOADING_DELAY_MS } from '../../../hooks/useDelayedLoading';
 import {
+  brainHandlers,
+  resetMockBrainState,
+} from '../../../mocks/brainHandlers';
+import {
   branchHandlers,
   MOCK_BRANCH_IDS,
   resetMockBranches,
 } from '../../../mocks/branchHandlers';
+import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import {
   INITIAL_CATEGORIES,
   INITIAL_PRODUCTS,
@@ -34,7 +39,11 @@ import type { CurrentUser } from '../../../types/api';
 import { ProductsPage } from './ProductsPage';
 
 const AUGMENTIN = INITIAL_PRODUCTS[0];
-const server = setupServer(...branchHandlers, ...productHandlers);
+const server = setupServer(
+  ...branchHandlers,
+  ...productHandlers,
+  ...brainHandlers
+);
 
 function requireInput(element: HTMLElement): HTMLInputElement {
   if (!(element instanceof HTMLInputElement)) {
@@ -89,6 +98,8 @@ describe('ProductsPage integration', () => {
   beforeEach(() => {
     resetMockCatalog();
     resetMockBranches();
+    resetMockBrainState();
+    tokenStorage.clearAllNodes();
     seedAuth();
   });
 
@@ -134,7 +145,11 @@ describe('ProductsPage integration', () => {
       initialEntries: ['/products?keep=yes'],
     });
     await screen.findByRole('button', { name: AUGMENTIN.name });
-    await user.click(screen.getByRole('switch', { name: 'Include inactive' }));
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Product status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
     await waitFor(() =>
       expect(
         screen
@@ -154,9 +169,9 @@ describe('ProductsPage integration', () => {
     expect(screen.getByTestId('query').textContent).toBe('?keep=yes');
     expect(screen.getByText('Page 2')).toBeDefined();
     expect(
-      screen
-        .getByRole('switch', { name: 'Include inactive' })
-        .getAttribute('aria-checked')
+      within(screen.getByRole('group', { name: 'Product status filter' }))
+        .getByRole('button', { name: 'All' })
+        .getAttribute('aria-pressed')
     ).toBe('true');
   });
   it('reads uppercase product links once and never requests the hidden list', async () => {
@@ -204,10 +219,10 @@ describe('ProductsPage integration', () => {
       ''
     );
     expect(
-      screen
-        .getByRole('switch', { name: 'Include inactive' })
-        .getAttribute('aria-checked')
-    ).toBe('false');
+      within(screen.getByRole('group', { name: 'Product status filter' }))
+        .getByRole('button', { name: 'Active' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
   });
   it('closes the edit form on browser Back even when the product page stays mounted', async () => {
     const user = userEvent.setup();
@@ -354,9 +369,9 @@ describe('ProductsPage integration', () => {
     expect(await screen.findByText('Strip of 7')).toBeDefined();
     expect(screen.getByText('Box of 14')).toBeDefined();
 
-    await user.click(screen.getByRole('button', { name: /Add UOM/i }));
+    await user.click(screen.getByRole('button', { name: /Add unit/i }));
     const uomDialog = await screen.findByRole('dialog');
-    await user.type(within(uomDialog).getByLabelText('UOM code'), 'CARTON');
+    await user.type(within(uomDialog).getByLabelText('Unit code'), 'CARTON');
     await user.type(
       within(uomDialog).getByLabelText('Conversion factor'),
       '140'
@@ -373,7 +388,7 @@ describe('ProductsPage integration', () => {
       '1350.00'
     );
     await user.click(
-      within(uomDialog).getByRole('button', { name: /Add UOM/i })
+      within(uomDialog).getByRole('button', { name: /Add unit/i })
     );
 
     expect(await screen.findByText('Carton of 140')).toBeDefined();
@@ -563,7 +578,7 @@ describe('ProductsPage integration', () => {
     renderWithProviders(<ProductsPage />);
 
     const notices = await screen.findAllByText(
-      /Catalog changes require the Cloud deployment\./i
+      /Catalog changes can only be made from Central Office\./i
     );
     expect(notices).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /Add product/i })).toBeNull();
@@ -575,7 +590,9 @@ describe('ProductsPage integration', () => {
     expect(screen.queryByRole('button', { name: /Edit product/i })).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     expect(
-      await screen.findByText(/UOM changes require the Cloud deployment/i)
+      await screen.findByText(
+        /Unit changes can only be made from Central Office\./i
+      )
     ).toBeDefined();
 
     cleanup();
@@ -792,5 +809,46 @@ describe('ProductsPage integration', () => {
     expect(
       await screen.findByRole('button', { name: AUGMENTIN.name })
     ).toBeDefined();
+  });
+
+  it('deep-links to Demand Forecast tab with branchId and clears productId, tab, and branchId on Back', async () => {
+    const user = userEvent.setup();
+    tokenStorage.setActiveNode('cloud');
+    tokenStorage.setTokens('cloud_token', 'cloud_refresh', 'cloud');
+    useAuthStore.setState({ activeNode: 'cloud' });
+
+    function DeepLinkHarness() {
+      const location = useLocation();
+      return (
+        <>
+          <output data-testid="search-query">{location.search}</output>
+          <ProductsPage />
+        </>
+      );
+    }
+
+    renderWithProviders(<DeepLinkHarness />, {
+      initialEntries: [
+        `/products?keep=yes&productId=${AUGMENTIN.product_id}&tab=forecast&branchId=${MOCK_BRANCH_IDS.ALEXANDRIA}`,
+      ],
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: AUGMENTIN.name })
+    ).toBeDefined();
+    expect(
+      await screen.findByText('Medium confidence', {}, { timeout: 5000 })
+    ).toBeDefined();
+    const branchEl = screen.getByLabelText('Branch');
+    if (!(branchEl instanceof HTMLSelectElement)) {
+      throw new Error('Expected HTMLSelectElement');
+    }
+    expect(branchEl.value).toBe(MOCK_BRANCH_IDS.ALEXANDRIA);
+
+    await user.click(screen.getByRole('button', { name: /Back to products/i }));
+    expect(
+      await screen.findByRole('button', { name: AUGMENTIN.name })
+    ).toBeDefined();
+    expect(screen.getByTestId('search-query').textContent).toBe('?keep=yes');
   });
 });

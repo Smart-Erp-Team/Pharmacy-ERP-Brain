@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import type { BadgeVariant } from '../../../components/ui/Badge';
 import { useAuth } from '../../../hooks/useAuth';
 import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
+  queryErrorFeedback,
+  type ErrorFeedback,
 } from '../../../lib/api/errorFormatting';
 import { useCapabilitiesQuery } from '../../../lib/auth/capabilities';
 import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
@@ -26,7 +26,9 @@ export interface UseInventoryBranchStateResult {
   branchId: string;
   branchName: string;
   isBranchesLoading: boolean;
+  isRetryingBranches: boolean;
   branchesError: string | null;
+  branchesErrorFeedback: ErrorFeedback | null;
   branchesSupportRef?: string;
   onSelectBranch: (nextBranchId: string) => void;
   onRetryBranches: () => void;
@@ -151,8 +153,11 @@ export function useInventoryBranchState(): UseInventoryBranchStateResult {
     void branchesQuery.refetch();
   };
 
-  const branchesError = branchesQuery.isError
-    ? formatApiErrorMessage(branchesQuery.error, 'Unable to load branches.')
+  const branchesErrorFeedback = branchesQuery.isError
+    ? queryErrorFeedback(branchesQuery.error, {
+        fallbackTitle: 'Could not load branches',
+        fallbackMessage: 'Unable to load branches.',
+      })
     : null;
 
   return {
@@ -161,8 +166,10 @@ export function useInventoryBranchState(): UseInventoryBranchStateResult {
     branchId,
     branchName,
     isBranchesLoading: branchesQuery.isLoading,
-    branchesError,
-    branchesSupportRef: getServerSupportTraceId(branchesQuery.error),
+    isRetryingBranches: branchesQuery.isFetching,
+    branchesError: branchesErrorFeedback?.message ?? null,
+    branchesErrorFeedback,
+    branchesSupportRef: branchesErrorFeedback?.supportRef,
     onSelectBranch,
     onRetryBranches,
     canReadBalances: can('inventory:read'),

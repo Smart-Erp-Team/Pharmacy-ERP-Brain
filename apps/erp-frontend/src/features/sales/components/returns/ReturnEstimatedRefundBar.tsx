@@ -62,19 +62,19 @@ export function ReturnEstimatedRefundBar({
     <div
       role="status"
       aria-live="polite"
-      className="border-border bg-background/60 flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 tabular-nums"
+      className="border-border bg-background/60 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3.5 tabular-nums"
     >
       <div className="flex flex-col gap-0.5">
-        <span className="text-caption text-text-secondary font-semibold uppercase">
+        <span className="text-body-sm text-text font-semibold">
           Estimated refund total
         </span>
-        <span className="text-body-sm text-text-muted">
+        <span className="text-caption text-text-muted">
           {selectedCount === 0
             ? 'Select items to estimate the refund amount.'
             : `Estimate for ${selectedCount} selected item${selectedCount === 1 ? '' : 's'}. Final amount is confirmed on submit.`}
         </span>
       </div>
-      <span className="text-title text-text font-bold">
+      <span className="text-metric text-text font-bold tracking-tight">
         {formatCurrencyAmount(roundMoney2(estimatedTotal), currencyCode)}
       </span>
     </div>

@@ -1,5 +1,5 @@
 import { Eye, EyeOff, KeyRound } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { useWatch } from 'react-hook-form';
 import { Button } from '../../../components/ui/Button';
@@ -20,8 +20,12 @@ export function AddStaffPasswordField({
   form,
   disabled,
 }: AddStaffPasswordFieldProps) {
+  const inputId = useId();
+  const errorId = `${inputId}-error`;
   const [showPassword, setShowPassword] = useState(false);
   const password = useWatch({ control: form.control, name: 'password' });
+  const passwordError = form.formState.errors.password?.message;
+  const toggleLabel = showPassword ? 'Hide password' : 'Show password';
 
   const handleGenerate = () => {
     const generated = generateStrongPassword(16);
@@ -34,38 +38,69 @@ export function AddStaffPasswordField({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-[220px] flex-1">
-          <Input
-            type={showPassword ? 'text' : 'password'}
-            label="Password"
-            placeholder={`Minimum ${MIN_PASSWORD_LENGTH} characters`}
-            autoComplete="new-password"
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-0.5">
+          <label
+            htmlFor={inputId}
+            className="text-body-sm text-text font-medium"
+          >
+            Password
+          </label>
+          <span
+            aria-hidden="true"
+            className="text-body-sm text-danger font-semibold"
+          >
+            *
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-[220px] flex-1">
+            <Input
+              id={inputId}
+              type={showPassword ? 'text' : 'password'}
+              showPasswordToggle={false}
+              required
+              placeholder={`Minimum ${MIN_PASSWORD_LENGTH} characters`}
+              autoComplete="new-password"
+              disabled={disabled}
+              aria-invalid={passwordError ? true : undefined}
+              aria-describedby={passwordError ? errorId : undefined}
+              className={passwordError ? 'border-danger' : ''}
+              {...form.register('password')}
+            />
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon-md"
             disabled={disabled}
-            error={form.formState.errors.password?.message}
-            {...form.register('password')}
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword((prev) => !prev)}
+            leadingIcon={
+              showPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )
+            }
+          />
+          <CopyButton
+            value={password}
+            label="Generated password"
+            disabled={!password}
           />
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={showPassword ? 'Hide password' : 'Show password'}
-          aria-pressed={showPassword}
-          onClick={() => setShowPassword((prev) => !prev)}
-          leadingIcon={
-            showPassword ? (
-              <EyeOff className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Eye className="h-4 w-4" aria-hidden="true" />
-            )
-          }
-        />
-        <CopyButton
-          value={password}
-          label="Generated password"
-          disabled={!password}
-        />
+        {passwordError ? (
+          <p
+            id={errorId}
+            role="alert"
+            className="text-body-sm text-danger font-medium"
+          >
+            {passwordError}
+          </p>
+        ) : null}
       </div>
       <div>
         <Button

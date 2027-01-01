@@ -16,19 +16,25 @@ public sealed class SyncController : ControllerBase
     private readonly ISyncConflictAdminService _syncConflictAdminService;
     private readonly ISyncPullService _syncPullService;
     private readonly ICurrentUser _currentUser;
+    private readonly ISyncCredentialRefreshService? _syncCredentialRefreshService;
+    private readonly ISyncOperationStatusService? _syncOperationStatusService;
 
     public SyncController(
         ISyncPushService syncPushService,
         ISyncRetryService syncRetryService,
         ISyncConflictAdminService syncConflictAdminService,
         ISyncPullService syncPullService,
-        ICurrentUser currentUser)
+        ICurrentUser currentUser,
+        ISyncCredentialRefreshService? syncCredentialRefreshService = null,
+        ISyncOperationStatusService? syncOperationStatusService = null)
     {
         _syncPushService = syncPushService;
         _syncRetryService = syncRetryService;
         _syncConflictAdminService = syncConflictAdminService;
         _syncPullService = syncPullService;
         _currentUser = currentUser;
+        _syncCredentialRefreshService = syncCredentialRefreshService;
+        _syncOperationStatusService = syncOperationStatusService;
     }
 
     /// <summary>
@@ -239,6 +245,102 @@ public sealed class SyncController : ControllerBase
         }
 
         var result = await _syncConflictAdminService.ResolveReconciliationAsync(reconciliationId, request, ct);
+        return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
+    }
+
+    /// <summary>
+    /// Atomically rotates an enrolled <c>BranchLocal</c> terminal's runtime sync credential while
+    /// preserving the previous credential for a short grace window on data sync endpoints.
+    /// Authenticates strictly against the current active <c>X-Branch-Enrollment-Token</c> (rejects previous grace tokens).
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("credential/refresh")]
+    [ProducesResponseType(typeof(RefreshBranchCredentialResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> RefreshCredential(
+        [FromHeader(Name = "X-Branch-Enrollment-Token")] string? enrollmentToken,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null,
+        CancellationToken ct = default)
+    {
+        if (_syncCredentialRefreshService is null)
+        {
+            return ApiResultMapper.ToErrorResult(
+                this,
+                ErrorCode.NOT_FOUND,
+                ErrorMessages.CloudOnlyOperationUnavailable,
+                _currentUser.TraceId);
+        }
+
+        var result = await _syncCredentialRefreshService.RefreshCredentialAsync(enrollmentToken, idempotencyKey, ct);
+        return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
+    }
+
+    /// <summary>
+    /// Returns authoritative Cloud <c>SYNC_INBOX</c> statuses for up to 100 operation IDs belonging
+    /// to the authenticated enrolled branch (<c>X-Branch-Enrollment-Token</c>).
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("operations/status")]
+    [ProducesResponseType(typeof(SyncOperationsStatusResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> GetOperationsStatus(
+        [FromHeader(Name = "X-Branch-Enrollment-Token")] string? enrollmentToken,
+        [FromQuery(Name = "branch_id")] Guid branchId,
+        [FromQuery(Name = "operation_ids")] Guid[]? operationIds = null,
+        CancellationToken ct = default)
+    {
+        if (_syncOperationStatusService is null)
+        {
+            return ApiResultMapper.ToErrorResult(
+                this,
+                ErrorCode.NOT_FOUND,
+                ErrorMessages.CloudOnlyOperationUnavailable,
+                _currentUser.TraceId);
+        }
+
+        var result = await _syncOperationStatusService.GetOperationsStatusAsync(
+            enrollmentToken,
+            branchId,
+            operationIds,
+            ct);
+        return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
+    }
+
+    /// <summary>
+    /// Manually parks a head-of-line <c>CONFLICT</c> or <c>FAILED</c> sync inbox operation so
+    /// disjoint subsequent operations can bypass HOL blocking without mutating <c>branch_sequence</c>
+    /// or <c>result_code</c> and without creating a <c>SYNC_CONFLICT_RECONCILIATION</c> row.
+    /// </summary>
+    [Authorize(Policy = AuthorizationPolicyNames.SyncAdminOnly)]
+    [HttpPost("operations/{operationId:guid}/park")]
+    [ProducesResponseType(typeof(SyncParkOperationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> ParkOperation(
+        [FromRoute] Guid operationId,
+        [FromBody] ParkSyncOperationRequest request,
+        CancellationToken ct = default)
+    {
+        if (request is null)
+        {
+            return ApiResultMapper.ToErrorResult(
+                this,
+                ErrorCode.MALFORMED_REQUEST,
+                ErrorMessages.MalformedRequest,
+                _currentUser.TraceId);
+        }
+
+        var result = await _syncConflictAdminService.ParkOperationAsync(operationId, request, ct);
         return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
     }
 }

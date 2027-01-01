@@ -1,6 +1,9 @@
 import { useCallback, useState, type FormEvent, type RefObject } from 'react';
 import { useAuth } from '../../../hooks/useAuth';
-import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import type { Product } from '../../../types/api';
 import { useProductsQuery } from '../../products';
@@ -40,7 +43,8 @@ export function useCatalogPickerController(
 
   const trimmedInput = searchInput.trim();
   const debouncedSearch = useDebouncedValue(
-    hasGs1PrefixOrControl(trimmedInput) ? '' : trimmedInput
+    hasGs1PrefixOrControl(trimmedInput) ? '' : trimmedInput,
+    DEFAULT_DEBOUNCE_DELAY_MS
   );
   const activeSearch =
     flushedSearch === trimmedInput ? flushedSearch : debouncedSearch;

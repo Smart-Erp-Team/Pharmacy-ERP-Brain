@@ -12,7 +12,9 @@ public class AuditLogRepository : IAuditLogRepository
     private static readonly string[] SyncErrorAuditActions =
     [
         "SYNC_OPERATION_CONFLICT",
-        "SYNC_RETRY_FAILED"
+        "SYNC_RETRY_FAILED",
+        "SYNC_OPERATION_AUTO_PARKED",
+        "SYNC_OPERATION_PARKED"
     ];
 
     public async Task AddAsync(AuditLog auditLog, CancellationToken ct = default)

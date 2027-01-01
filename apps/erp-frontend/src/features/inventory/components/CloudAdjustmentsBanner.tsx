@@ -1,18 +1,33 @@
 import { useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { useAuth } from '../../../hooks/useAuth';
+import { resolvePostNodeSwitchPath } from '../../../lib/routeCompatibility';
 
 export function CloudAdjustmentsBanner() {
-  const { switchNode } = useAuth();
+  const { switchNode, getIsAuthenticated } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [isSwitching, setIsSwitching] = useState(false);
 
   const handleSwitchToBranchLocal = async () => {
+    if (isSwitching) return;
     setIsSwitching(true);
     try {
       await switchNode('branchLocal');
+      if (getIsAuthenticated()) {
+        const nextPath = resolvePostNodeSwitchPath(
+          location.pathname,
+          location.search,
+          'branchLocal'
+        );
+        if (nextPath !== `${location.pathname}${location.search}`) {
+          navigate(nextPath, { replace: true });
+        }
+      }
     } finally {
       setIsSwitching(false);
     }

@@ -60,23 +60,25 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Account Security"
         title="Change Password"
         description="Update your account password. After changing your password, you will be signed out and prompted to sign in again."
       />
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid max-w-5xl grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card>
           <CardHeader
             title="Self-service password update"
-            description="Applies to your active account on Cloud Hub and synchronizes to enrolled branches."
+            description="Applies to your active account on Central Office and synchronizes to enrolled branches."
           />
           <div className="p-5">
             {isBranchLocal ? (
               <div className="flex flex-col gap-4">
-                <Alert variant="info" title="Cloud Hub connection required">
-                  Password changes must be performed while connected to Cloud
-                  Hub (and will sync automatically to this branch).
+                <Alert
+                  variant="info"
+                  title="Central Office connection required"
+                >
+                  Password changes must be performed while connected to Central
+                  Office (and will sync automatically to this branch).
                 </Alert>
                 <div className="flex justify-start">
                   <Button
@@ -88,7 +90,7 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
                     disabled={isSwitchBusy}
                     onClick={() => void handleSwitchToCloud()}
                   >
-                    Switch to Cloud Hub
+                    Switch to Central Office
                   </Button>
                 </div>
               </div>

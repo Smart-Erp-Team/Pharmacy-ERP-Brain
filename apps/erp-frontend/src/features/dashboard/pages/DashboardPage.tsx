@@ -1,28 +1,16 @@
-import { useState } from 'react';
-import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
-import { Button } from '../../../components/ui/Button';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
-import { useAuth } from '../../../hooks/useAuth';
-import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
-import { useLocalNodeStatusQuery } from '../../../lib/api/useLocalNode';
-import { useCapabilitiesQuery } from '../../../lib/auth/capabilities';
-import { tokenStorage } from '../../../lib/auth/tokenStorage';
-import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
-import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
-import { useBranchesQuery } from '../../branches';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
+import { DashboardAiInsightsSection } from '../../ai';
 import { DashboardLoadingSkeleton } from '../components/DashboardLoadingSkeleton';
 import { DashboardNeedsAttentionStrip } from '../components/DashboardNeedsAttentionStrip';
 import { DashboardQuickActions } from '../components/DashboardQuickActions';
 import { DashboardSalesSection } from '../components/DashboardSalesSection';
 import { TrialQuickStartCard } from '../components/TrialQuickStartCard';
-import {
-  extractDashboardErrorMessage,
-  formatBusinessDateLabel,
-} from '../components/dashboardFormatters';
-import { useDashboardOverviewQuery } from '../hooks/useDashboardOverview';
+import { formatBusinessDateLabel } from '../components/dashboardFormatters';
+import { useDashboardPageState } from '../hooks/useDashboardPageState';
 
 export interface DashboardPageProps {
   readonly inventoryPath: string;
@@ -31,11 +19,14 @@ export interface DashboardPageProps {
   readonly salesInvoicesPath: string;
   readonly productsPath: string;
   readonly employeesPath: string;
+  readonly auditPath?: string;
+  readonly aiPath?: string;
 }
 
 /**
- * Calm Workspace Dashboard Overview with 4 hero cards, conditional Needs
- * Attention strip, and per-org Admin quick-start checklist.
+ * Calm Executive Dashboard Overview with 4 crisp SaaS KPI cards, conditional
+ * Needs Attention bar, parallel Cloud-only Smart Stock Alerts, and Admin
+ * quick-start checklist.
  */
 export function DashboardPage({
   inventoryPath,
@@ -44,90 +35,24 @@ export function DashboardPage({
   salesInvoicesPath,
   productsPath,
   employeesPath,
+  auditPath,
+  aiPath,
 }: DashboardPageProps) {
-  const { activeBranchId, runtime, can, hasRole, currentUser, activeNode } =
-    useAuth();
-  const capabilitiesQuery = useCapabilitiesQuery();
-  const overviewQuery = useDashboardOverviewQuery(activeBranchId);
-  const branchesQuery = useBranchesQuery(
-    { page: 1, page_size: 100, include_inactive: true },
-    { enabled: runtime === 'Cloud' && Boolean(overviewQuery.data?.branch_id) }
-  );
-  const localNodeStatus = useLocalNodeStatusQuery({
-    enabled: activeNode === 'branchLocal',
-  });
-
-  const orgId = currentUser?.organization_id ?? null;
-  const [dismissedForOrg, setDismissedForOrg] = useState<string | null>(null);
-  const isChecklistDismissed =
-    (orgId !== null && dismissedForOrg === orgId) ||
-    tokenStorage.isTrialChecklistDismissed(orgId);
-
-  const showInitialSkeleton = useDelayedLoading(overviewQuery.isPending);
-  const isBackgroundUpdating = useDelayedLoading(
-    overviewQuery.isPlaceholderData ||
-      (!overviewQuery.isPending && overviewQuery.isFetching)
-  );
-
-  const isAdmin = hasRole('Admin');
-  const isCashier =
-    hasRole('Cashier') && !hasRole('Admin') && !hasRole('Pharmacist');
-  const canReadInventory = can('inventory:read');
-  const canWriteInventory = can('inventory:write');
-  const canReadSales =
-    can('sales:read') && (capabilitiesQuery.data?.stage ?? 0) >= 2;
-
-  const overview = overviewQuery.data;
-  const effectiveRuntime = overview?.runtime_mode ?? runtime;
-  const resolvedBranch = overview?.branch_id
-    ? branchesQuery.data?.items.find((b) => b.branch_id === overview.branch_id)
-    : undefined;
-  const fallbackBranch = formatFallbackEntityLabel(
-    'branch',
-    overview?.branch_id
-  );
-  const scopeLabel = !overview?.branch_id
-    ? 'All Branches'
-    : resolvedBranch
-      ? formatBranchLabel(resolvedBranch)
-      : localNodeStatus.data?.branch_id === overview.branch_id
-        ? formatBranchLabel({
-            branch_code: localNodeStatus.data.branch_code,
-            name: localNodeStatus.data.branch_name,
-          })
-        : fallbackBranch.label;
-  const scopeTitle =
-    !resolvedBranch &&
-    localNodeStatus.data?.branch_id !== overview?.branch_id &&
-    overview?.branch_id
-      ? fallbackBranch.title
-      : undefined;
-
-  const showTrialChecklist =
-    Boolean(overview) &&
-    isAdmin &&
-    !isChecklistDismissed &&
-    (overview?.active_products_count === 0 ||
-      overview?.month_sales_count === 0);
-
-  const handleDismissChecklist = () => {
-    tokenStorage.setTrialChecklistDismissed(orgId, true);
-    setDismissedForOrg(orgId);
-  };
+  const state = useDashboardPageState(aiPath);
+  const { overviewQuery, overview } = state;
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Main"
         title="Home"
         description="Today's sales, stock alerts, and items that need your attention."
         status={
           <div className="flex min-h-6 flex-wrap items-center gap-2">
             {overview ? (
               <>
-                <span title={scopeTitle}>
+                <span title={state.scopeTitle}>
                   <Badge variant="info" dot>
-                    {scopeLabel}
+                    {state.scopeLabel}
                   </Badge>
                 </span>
                 <Badge variant="neutral">
@@ -139,11 +64,11 @@ export function DashboardPage({
         }
         actions={
           <DashboardQuickActions
-            runtime={effectiveRuntime}
-            isAdmin={isAdmin}
-            canReadSales={canReadSales}
-            canReadInventory={canReadInventory}
-            canWriteInventory={canWriteInventory}
+            runtime={state.effectiveRuntime}
+            isAdmin={state.isAdmin}
+            canReadSales={state.canReadSales}
+            canReadInventory={state.canReadInventory}
+            canWriteInventory={state.canWriteInventory}
             salesOrdersPath={salesOrdersPath}
             inventoryPath={inventoryPath}
             productsPath={productsPath}
@@ -155,46 +80,35 @@ export function DashboardPage({
       />
 
       {overviewQuery.isPending ? (
-        showInitialSkeleton ? (
+        state.showInitialSkeleton ? (
           <DashboardLoadingSkeleton />
         ) : (
           <div aria-busy="true" className="min-h-[280px]" />
         )
       ) : overviewQuery.isError ? (
-        <Alert
-          variant="danger"
+        <ErrorAlert
           title="Could not load workspace overview"
-          supportRef={getServerSupportTraceId(overviewQuery.error)}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              {extractDashboardErrorMessage(
-                overviewQuery.error,
-                'Unable to load dashboard overview KPIs.'
-              )}
-            </span>
-            <Button
-              variant="secondary"
-              onClick={() => void overviewQuery.refetch()}
-            >
-              Retry
-            </Button>
-          </div>
-        </Alert>
+          error={queryErrorFeedback(overviewQuery.error, {
+            fallbackTitle: 'Could not load workspace overview',
+            fallbackMessage: 'Unable to load dashboard overview KPIs.',
+          })}
+          isRetrying={overviewQuery.isFetching}
+          onRetry={() => void overviewQuery.refetch()}
+        />
       ) : overview ? (
         <UpdatingSurface
-          isUpdating={isBackgroundUpdating}
+          isUpdating={state.isBackgroundUpdating}
           className="flex flex-col gap-5"
         >
-          {showTrialChecklist ? (
+          {state.showTrialChecklist ? (
             <TrialQuickStartCard
               overview={overview}
-              runtime={effectiveRuntime}
+              runtime={state.effectiveRuntime}
               productsPath={productsPath}
               inventoryPath={inventoryPath}
               salesOrdersPath={salesOrdersPath}
               employeesPath={employeesPath}
-              onDismiss={handleDismissChecklist}
+              onDismiss={state.handleDismissChecklist}
             />
           ) : null}
 
@@ -202,18 +116,31 @@ export function DashboardPage({
             overview={overview}
             salesInvoicesPath={salesInvoicesPath}
             inventoryPath={inventoryPath}
-            canReadSales={canReadSales}
-            canReadInventory={canReadInventory}
-            isCashier={isCashier}
+            canReadSales={state.canReadSales}
+            canReadInventory={state.canReadInventory}
+            isCashier={state.isCashier}
           />
 
           <DashboardNeedsAttentionStrip
             overview={overview}
-            salesOrdersPath={salesOrdersPath}
             salesReturnsPath={salesReturnsPath}
-            canReadSales={canReadSales}
+            canReadSales={state.canReadSales}
+            auditPath={auditPath}
+            canViewSync={state.canViewSync}
+            aiPath={state.showAiInsights ? aiPath : undefined}
+            pendingAiApprovalsCount={state.pendingAiApprovalsCount}
+            pendingAiApprovalsLabel={state.pendingAiApprovalsLabel}
           />
         </UpdatingSurface>
+      ) : null}
+
+      {state.showAiInsights ? (
+        <DashboardAiInsightsSection
+          activeBranchId={state.activeBranchId}
+          productsPath={productsPath}
+          aiPath={aiPath}
+          auditPath={auditPath}
+        />
       ) : null}
     </div>
   );

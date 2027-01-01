@@ -7,27 +7,27 @@ export interface LoginBrandPanelProps {
 }
 
 /**
- * Left dark brand/runtime context column for the desktop 2-column Login screen.
- * Explains Cloud Hub central management vs offline-capable BranchLocal POS.
+ * Left dark architectural brand column for the desktop 2-column Login screen.
+ * Explains Central Office management vs offline-capable Branch Terminal POS.
  */
 export function LoginBrandPanel({ activeNode }: LoginBrandPanelProps) {
   const isLocal = activeNode === 'branchLocal';
 
   return (
-    <aside className="bg-sidebar hidden flex-col justify-between p-10 text-white lg:flex">
+    <aside className="bg-sidebar hidden flex-col justify-between border-r border-white/10 p-10 text-white lg:flex xl:p-12">
       <div className="self-start">
         <ForgeErpLogo inverse size={40} subtitle="Pharmacy Operations Suite" />
       </div>
 
-      <div className="my-auto flex flex-col gap-6 py-10">
-        <div className="flex flex-col gap-2">
-          <span className="text-caption text-primary-soft/80 font-semibold tracking-widest uppercase">
+      <div className="my-auto flex max-w-md flex-col gap-7 py-10">
+        <div className="flex flex-col gap-2.5">
+          <span className="text-caption text-sidebar-muted font-semibold tracking-wider uppercase">
             {isLocal ? 'Branch Terminal' : 'Central Office'}
           </span>
-          <h2 className="text-[28px] leading-tight font-bold tracking-tight text-white">
+          <h2 className="text-[28px] leading-[1.2] font-bold tracking-tight text-white">
             Every pharmacy branch, fast online and resilient offline.
           </h2>
-          <p className="text-body text-sidebar-muted max-w-md leading-relaxed">
+          <p className="text-body-sm text-sidebar-muted leading-relaxed">
             Unified catalog pricing, expiry tracking, POS checkout, and
             role-based staff permissions built for busy dispensary teams.
           </p>
@@ -35,9 +35,13 @@ export function LoginBrandPanel({ activeNode }: LoginBrandPanelProps) {
 
         <div className="flex flex-col gap-3">
           <div
-            className={`flex items-start gap-3 rounded-lg border p-3.5 transition-colors ${!isLocal ? 'border-primary/40 bg-white/10' : 'border-white/10 bg-white/5'}`}
+            className={`flex items-start gap-3.5 rounded-lg border p-4 transition-colors duration-150 ${
+              !isLocal
+                ? 'border-white/20 bg-white/[0.08]'
+                : 'border-white/10 bg-white/[0.02]'
+            }`}
           >
-            <span className="bg-primary/25 text-primary-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-white/10 ring-inset">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/10 text-white">
               <Cloud
                 className="h-4 w-4"
                 strokeWidth={1.75}
@@ -56,9 +60,13 @@ export function LoginBrandPanel({ activeNode }: LoginBrandPanelProps) {
           </div>
 
           <div
-            className={`flex items-start gap-3 rounded-lg border p-3.5 transition-colors ${isLocal ? 'border-primary/40 bg-white/10' : 'border-white/10 bg-white/5'}`}
+            className={`flex items-start gap-3.5 rounded-lg border p-4 transition-colors duration-150 ${
+              isLocal
+                ? 'border-white/20 bg-white/[0.08]'
+                : 'border-white/10 bg-white/[0.02]'
+            }`}
           >
-            <span className="bg-primary/25 text-primary-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-white/10 ring-inset">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/10 text-white">
               <Store
                 className="h-4 w-4"
                 strokeWidth={1.75}
@@ -78,7 +86,7 @@ export function LoginBrandPanel({ activeNode }: LoginBrandPanelProps) {
         </div>
       </div>
 
-      <div className="text-caption text-sidebar-muted flex items-center gap-4 border-t border-white/10 pt-5">
+      <div className="text-caption text-sidebar-muted flex flex-wrap items-center gap-5 border-t border-white/10 pt-5">
         <span className="inline-flex items-center gap-1.5">
           <ShieldCheck
             className="h-3.5 w-3.5 text-white/70"

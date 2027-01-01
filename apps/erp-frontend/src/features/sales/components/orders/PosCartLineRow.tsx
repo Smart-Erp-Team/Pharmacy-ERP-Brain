@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import type { FieldError, UseFormRegister } from 'react-hook-form';
+import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
@@ -53,13 +54,18 @@ export function PosCartLineRow({
       ? Math.round((parsedQty * unitPrice + Number.EPSILON) * 100) / 100
       : null;
 
-  const lineName = line.product_name || line.product_id;
+  const lineName = line.product_name || 'Product unavailable';
 
   return (
     <TableRow>
       <TableCell>
         <div className="flex flex-col gap-0.5">
-          <span className="text-text font-semibold">{lineName}</span>
+          <span
+            title={lineName}
+            className="text-text block max-w-[240px] truncate font-semibold"
+          >
+            {lineName}
+          </span>
           {line.product_sku ? (
             <span className="text-caption text-text-muted">
               SKU: {line.product_sku}
@@ -71,19 +77,19 @@ export function PosCartLineRow({
             </span>
           ) : null}
           {externalShortageError ? (
-            <span
-              role="alert"
-              data-testid={`order-line-shortage-${index}`}
-              className="border-danger/25 bg-danger-soft text-danger text-caption mt-0.5 inline-block rounded-sm border px-2 py-0.5 font-medium"
-            >
-              {externalShortageError}
-            </span>
+            <div data-testid={`order-line-shortage-${index}`} className="mt-1">
+              <Alert variant="danger" role="alert" className="py-1.5">
+                <span className="text-caption text-danger font-medium">
+                  {externalShortageError}
+                </span>
+              </Alert>
+            </div>
           ) : null}
         </div>
       </TableCell>
       <TableCell>
         <div className="flex flex-col gap-0.5">
-          <span>{line.uom_code ?? line.product_uom_id}</span>
+          <span>{line.uom_code ?? 'Unit'}</span>
           {uomError?.message ? (
             <span role="alert" className="text-caption text-danger font-medium">
               {uomError.message}
@@ -99,12 +105,11 @@ export function PosCartLineRow({
           <Input
             aria-label={`Quantity for ${lineName}`}
             type="number"
+            inputMode="decimal"
             step="any"
             min="0.0001"
             error={qtyError?.message}
-            className={
-              externalShortageError && !qtyError ? 'border-danger' : ''
-            }
+            className={`text-right tabular-nums ${externalShortageError && !qtyError ? 'border-danger' : ''}`.trim()}
             {...qtyRegistration}
           />
         </div>
@@ -115,8 +120,10 @@ export function PosCartLineRow({
       <TableCell numeric>
         <Button
           variant="ghost"
+          size="icon"
           disabled={disableRemove}
           aria-label={`Remove ${lineName}`}
+          title={`Remove ${lineName}`}
           onClick={onRemove}
         >
           <Trash2 className="text-danger h-4 w-4" aria-hidden="true" />

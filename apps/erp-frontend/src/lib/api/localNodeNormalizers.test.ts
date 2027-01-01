@@ -32,6 +32,12 @@ const VALID_ENROLLED_STATUS = {
   cloud_base_url: 'http://localhost:5001',
   last_bootstrap_at: '2026-12-07T20:00:00Z',
   pending_outbox_count: 3,
+  credential_expires_at: null,
+  auth_failed: false,
+  last_sync_error_code: null,
+  last_sync_error_message: null,
+  parked_outbox_count: 0,
+  conflict_halted: false,
 };
 
 const VALID_UNENROLLED_STATUS = {
@@ -44,6 +50,12 @@ const VALID_UNENROLLED_STATUS = {
   cloud_base_url: null,
   last_bootstrap_at: null,
   pending_outbox_count: 0,
+  credential_expires_at: null,
+  auth_failed: false,
+  last_sync_error_code: null,
+  last_sync_error_message: null,
+  parked_outbox_count: 0,
+  conflict_halted: false,
 };
 
 const VALID_ACTIVATE_RESPONSE = {
@@ -81,6 +93,10 @@ const VALID_SYNC_NOW_RESPONSE = {
   bootstrap_applied: false,
   had_transient_failure: false,
   pending_outbox_count: 0,
+  auth_failed: false,
+  last_sync_error_code: null,
+  last_sync_error_message: null,
+  parked_outbox_count: 0,
 };
 
 const VALID_RESET_RESPONSE = {

@@ -18,7 +18,7 @@ export function SalesDatePresetBar({
 }: SalesDatePresetBarProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-body-sm text-text-secondary inline-flex items-center gap-1.5 font-semibold">
+      <span className="text-caption text-text-muted inline-flex items-center gap-1.5 font-medium">
         <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
         Date range
       </span>
@@ -32,10 +32,15 @@ export function SalesDatePresetBar({
           return (
             <Button
               key={option.id}
-              variant={isActive ? 'primary' : 'ghost'}
+              variant="ghost"
               size="xs"
               aria-pressed={isActive}
               disabled={disabled}
+              className={
+                isActive
+                  ? 'border-border bg-surface text-text hover:bg-surface border shadow-xs transition-colors duration-150'
+                  : 'text-text-secondary hover:text-text transition-colors duration-150'
+              }
               onClick={() => onSelectPreset(option.id)}
             >
               {option.label}

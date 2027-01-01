@@ -272,6 +272,13 @@
         "credential_expiry": {
           "type": "string",
           "format": "date-time"
+        },
+        "issued_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
         }
       }
     },

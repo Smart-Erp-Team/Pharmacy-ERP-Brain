@@ -12,6 +12,7 @@
 import {
   type LucideIcon,
   LayoutDashboard,
+  Sparkles,
   Package,
   Boxes,
   ShoppingCart,
@@ -62,6 +63,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         scopes: [],
         visibleWhen: (context) =>
           context.runtime === 'Cloud' || hasAnyRole(context.roles, ['Admin']),
+      },
+      {
+        label: 'AI Insights',
+        icon: Sparkles,
+        path: PATHS.AI,
+        roles: ['Admin', 'Pharmacist'],
+        runtimes: CLOUD_ONLY,
+        scopes: ['inventory:read'],
       },
     ],
   },

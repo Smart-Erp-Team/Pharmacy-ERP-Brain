@@ -15,6 +15,7 @@ export interface ProductSubUnitOptionBlockProps {
   priceError?: string;
   priceRegistration: UseFormRegisterReturn;
   sellableLabel: string;
+  sellableError?: string;
   isSellable: boolean;
   onToggleSellable: (next: boolean) => void;
 }
@@ -32,6 +33,7 @@ export function ProductSubUnitOptionBlock({
   priceError,
   priceRegistration,
   sellableLabel,
+  sellableError,
   isSellable,
   onToggleSellable,
 }: ProductSubUnitOptionBlockProps) {
@@ -40,7 +42,7 @@ export function ProductSubUnitOptionBlock({
       <label className="text-body text-text flex cursor-pointer items-center gap-2 font-medium">
         <input
           type="checkbox"
-          className="accent-primary h-4 w-4 rounded-sm"
+          className="accent-primary focus-visible:ring-primary/40 h-4 w-4 rounded-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
           checked={checked}
           disabled={disabled}
           onChange={(e) => onToggleChecked(e.target.checked)}
@@ -50,6 +52,7 @@ export function ProductSubUnitOptionBlock({
       {checked ? (
         <div className="grid grid-cols-1 gap-3 pl-6 sm:grid-cols-2">
           <Input
+            required
             type="text"
             inputMode="numeric"
             label={countLabel}
@@ -59,6 +62,7 @@ export function ProductSubUnitOptionBlock({
             {...countRegistration}
           />
           <Input
+            required={isSellable}
             type="text"
             inputMode="decimal"
             label={priceLabel}
@@ -67,7 +71,7 @@ export function ProductSubUnitOptionBlock({
             error={priceError}
             {...priceRegistration}
           />
-          <div className="sm:col-span-2">
+          <div className="flex flex-col gap-1 sm:col-span-2">
             <Toggle
               size="sm"
               label={sellableLabel}
@@ -75,6 +79,11 @@ export function ProductSubUnitOptionBlock({
               disabled={disabled}
               onChange={onToggleSellable}
             />
+            {sellableError ? (
+              <p role="alert" className="text-body-sm text-danger font-medium">
+                {sellableError}
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}

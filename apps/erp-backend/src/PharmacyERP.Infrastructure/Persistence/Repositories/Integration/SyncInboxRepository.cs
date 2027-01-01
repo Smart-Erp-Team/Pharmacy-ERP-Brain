@@ -99,8 +99,151 @@ public sealed class SyncInboxRepository : ISyncInboxRepository
                 inbox => inbox.OrganizationId == organizationId
                     && inbox.BranchId == branchId
                     && inbox.BranchSequence == expectedSequence
-                    && inbox.ProcessingStatus == SyncProcessingStatus.CONFLICT,
+                    && (inbox.ProcessingStatus == SyncProcessingStatus.CONFLICT
+                        || inbox.ProcessingStatus == SyncProcessingStatus.FAILED),
                 ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<SyncInbox?> FindOverlappingParkedBlockerAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyCollection<string> dependencyKeys,
+        bool isDependencyOpaque,
+        long? maxSequenceExclusive = null,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+            throw new ArgumentException("OrganizationId is required.", nameof(organizationId));
+
+        if (branchId == Guid.Empty)
+            throw new ArgumentException("BranchId is required.", nameof(branchId));
+
+        ArgumentNullException.ThrowIfNull(dependencyKeys);
+
+        var keysArray = dependencyKeys
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Select(key => key.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (_dbContext.Database.IsRelational())
+        {
+            if (isDependencyOpaque)
+            {
+                var opaqueQuery = _dbContext.SyncInboxes
+                    .AsNoTracking()
+                    .Where(inbox => inbox.OrganizationId == organizationId
+                        && inbox.BranchId == branchId
+                        && inbox.ProcessingStatus == SyncProcessingStatus.PARKED);
+
+                if (maxSequenceExclusive.HasValue)
+                {
+                    var maxSeq = maxSequenceExclusive.Value;
+                    opaqueQuery = opaqueQuery.Where(inbox => inbox.BranchSequence < maxSeq);
+                }
+
+                return await opaqueQuery
+                    .OrderBy(inbox => inbox.BranchSequence)
+                    .FirstOrDefaultAsync(ct);
+            }
+
+            if (maxSequenceExclusive.HasValue)
+            {
+                var maxSeq = maxSequenceExclusive.Value;
+                var rows = await _dbContext.SyncInboxes
+                    .FromSqlInterpolated(
+                        $@"SELECT * FROM integration.""SYNC_INBOX""
+                           WHERE organization_id = {organizationId}
+                             AND branch_id = {branchId}
+                             AND processing_status = 'PARKED'
+                             AND branch_sequence < {maxSeq}
+                             AND (is_dependency_opaque = TRUE OR dependency_keys && {keysArray})
+                           ORDER BY branch_sequence ASC
+                           LIMIT 1")
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .ToListAsync(ct);
+                return rows.FirstOrDefault();
+            }
+            else
+            {
+                var rows = await _dbContext.SyncInboxes
+                    .FromSqlInterpolated(
+                        $@"SELECT * FROM integration.""SYNC_INBOX""
+                           WHERE organization_id = {organizationId}
+                             AND branch_id = {branchId}
+                             AND processing_status = 'PARKED'
+                             AND (is_dependency_opaque = TRUE OR dependency_keys && {keysArray})
+                           ORDER BY branch_sequence ASC
+                           LIMIT 1")
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .ToListAsync(ct);
+                return rows.FirstOrDefault();
+            }
+        }
+
+        // Non-relational (EF Core InMemory) branch: evaluate array overlap in memory with StringComparer.Ordinal.
+        var inMemoryQuery = _dbContext.SyncInboxes
+            .AsNoTracking()
+            .Where(inbox => inbox.OrganizationId == organizationId
+                && inbox.BranchId == branchId
+                && inbox.ProcessingStatus == SyncProcessingStatus.PARKED);
+
+        if (maxSequenceExclusive.HasValue)
+        {
+            var maxSeq = maxSequenceExclusive.Value;
+            inMemoryQuery = inMemoryQuery.Where(inbox => inbox.BranchSequence < maxSeq);
+        }
+
+        var parkedRows = await inMemoryQuery
+            .OrderBy(inbox => inbox.BranchSequence)
+            .ToListAsync(ct);
+
+        if (isDependencyOpaque)
+        {
+            return parkedRows.FirstOrDefault();
+        }
+
+        var keySet = new HashSet<string>(keysArray, StringComparer.Ordinal);
+        return parkedRows.FirstOrDefault(parked =>
+            parked.IsDependencyOpaque
+            || parked.DependencyKeys.Any(key => keySet.Contains(key)));
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<Guid, SyncInbox>> GetByOperationIdsForBranchReadOnlyAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyCollection<Guid> operationIds,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+            throw new ArgumentException("OrganizationId is required.", nameof(organizationId));
+
+        if (branchId == Guid.Empty)
+            throw new ArgumentException("BranchId is required.", nameof(branchId));
+
+        if (operationIds is null || operationIds.Count == 0)
+        {
+            return new Dictionary<Guid, SyncInbox>();
+        }
+
+        var distinctIds = operationIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (distinctIds.Length == 0)
+        {
+            return new Dictionary<Guid, SyncInbox>();
+        }
+
+        var rows = await _dbContext.SyncInboxes
+            .AsNoTracking()
+            .Where(inbox => inbox.OrganizationId == organizationId
+                && inbox.BranchId == branchId
+                && distinctIds.Contains(inbox.OperationId))
+            .ToListAsync(ct);
+
+        return rows.ToDictionary(inbox => inbox.OperationId);
     }
 
     /// <inheritdoc />
@@ -142,10 +285,12 @@ public sealed class SyncInboxRepository : ISyncInboxRepository
             SyncConflictStatusFilter.CONFLICT => query.Where(inbox => inbox.ProcessingStatus == SyncProcessingStatus.CONFLICT),
             SyncConflictStatusFilter.DISCARDED => query.Where(inbox => inbox.ProcessingStatus == SyncProcessingStatus.DISCARDED),
             SyncConflictStatusFilter.FAILED => query.Where(inbox => inbox.ProcessingStatus == SyncProcessingStatus.FAILED),
+            SyncConflictStatusFilter.PARKED => query.Where(inbox => inbox.ProcessingStatus == SyncProcessingStatus.PARKED),
             SyncConflictStatusFilter.ALL => query.Where(inbox =>
                 inbox.ProcessingStatus == SyncProcessingStatus.CONFLICT
                 || inbox.ProcessingStatus == SyncProcessingStatus.DISCARDED
-                || inbox.ProcessingStatus == SyncProcessingStatus.FAILED),
+                || inbox.ProcessingStatus == SyncProcessingStatus.FAILED
+                || inbox.ProcessingStatus == SyncProcessingStatus.PARKED),
             _ => query.Where(inbox => inbox.ProcessingStatus == SyncProcessingStatus.CONFLICT)
         };
 

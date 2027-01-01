@@ -2,7 +2,11 @@ import { describe, it, expect, vi } from 'vitest';
 import type { UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
 import type { Employee } from '../../../types/api';
-import { applyEmployeeFormApiError } from './employeeErrorMapper';
+import {
+  applyEmployeeFormApiError,
+  buildEmployeeFormErrorFeedback,
+  formatEmployeeActionError,
+} from './employeeErrorMapper';
 import {
   createEmployeeFormSchema,
   DEFAULT_EMPLOYEE_FORM_VALUES,
@@ -237,7 +241,9 @@ describe('employeeSchema', () => {
         (issue) => issue.path.join('.') === 'branch_id'
       );
       expect(branchIssues).toHaveLength(1);
-      expect(branchIssues[0]?.message).toBe('Home branch must be a valid UUID');
+      expect(branchIssues[0]?.message).toBe(
+        'Please select a valid home branch'
+      );
     }
   });
 
@@ -407,7 +413,7 @@ describe('applyEmployeeFormApiError', () => {
     });
   });
 
-  it('returns message without a trace on 422 VALIDATION_ERROR when no fields map', () => {
+  it('filters technical protocol fields like idempotency_key on 422 VALIDATION_ERROR', () => {
     const setError = vi.fn<UseFormSetError<EmployeeFormValues>>();
     const error = new ApiClientError(
       {
@@ -424,7 +430,7 @@ describe('applyEmployeeFormApiError', () => {
     const result = applyEmployeeFormApiError(error, setError);
 
     expect(setError).not.toHaveBeenCalled();
-    expect(result).toBe('Validation failed. Key exceeds 100 characters.');
+    expect(result).toBe('Validation failed.');
   });
 
   it('returns message without a trace on 409 CONFLICT even when details map to employee_no', () => {
@@ -453,14 +459,19 @@ describe('applyEmployeeFormApiError', () => {
     expect(result).toBe('Employee number "EMP-001" already exists.');
   });
 
-  it('returns message without a trace on 400 MALFORMED_REQUEST', () => {
+  it('sanitizes 400 MALFORMED_REQUEST without leaking protocol jargon', () => {
     const setError = vi.fn<UseFormSetError<EmployeeFormValues>>();
     const error = new ApiClientError(
       {
         code: 'MALFORMED_REQUEST',
         message: 'Request body must be a valid JSON object.',
         trace_id: 'trace-emp-400',
-        details: [],
+        details: [
+          {
+            field: 'Idempotency-Key',
+            issue: 'The idempotency key is required.',
+          },
+        ],
       },
       400
     );
@@ -468,7 +479,172 @@ describe('applyEmployeeFormApiError', () => {
     const result = applyEmployeeFormApiError(error, setError);
 
     expect(setError).not.toHaveBeenCalled();
-    expect(result).toBe('Request body must be a valid JSON object.');
+    expect(result).toBe(
+      'The request could not be processed. Please review your entries and try again.'
+    );
+  });
+
+  it('routes is_active 422 to banner on create mode so it is not silently swallowed (IDN-03)', () => {
+    const setError = vi.fn<UseFormSetError<EmployeeFormValues>>();
+    const error = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed.',
+        details: [{ field: 'is_active', issue: 'Active flag invalid.' }],
+      },
+      422
+    );
+
+    const result = applyEmployeeFormApiError(error, setError, {
+      isEdit: false,
+    });
+
+    expect(setError).not.toHaveBeenCalled();
+    expect(result).toBe('Validation failed. Active flag invalid.');
+  });
+
+  it('maps duplicate employee_no 409 CONFLICT to employee_no on create and branch_id on transfer (IDN-13)', () => {
+    const createSetError = vi.fn<UseFormSetError<EmployeeFormValues>>();
+    const conflict = new ApiClientError(
+      {
+        code: 'CONFLICT',
+        message: 'An employee with this number already exists in this branch.',
+        details: [],
+      },
+      409
+    );
+
+    applyEmployeeFormApiError(conflict, createSetError, { isEdit: false });
+    expect(createSetError).toHaveBeenCalledWith('employee_no', {
+      type: 'server',
+      message: 'An employee with this number already exists in this branch.',
+    });
+
+    const editSetError = vi.fn<UseFormSetError<EmployeeFormValues>>();
+    applyEmployeeFormApiError(conflict, editSetError, { isEdit: true });
+    expect(editSetError).toHaveBeenCalledWith('branch_id', {
+      type: 'server',
+      message:
+        'An employee with this number already exists in the selected branch.',
+    });
+
+    const concurrencySetError = vi.fn<UseFormSetError<EmployeeFormValues>>();
+    const concurrency = new ApiClientError(
+      {
+        code: 'CONFLICT',
+        message:
+          'The request conflicted with a concurrent transaction. Please retry.',
+        details: [],
+      },
+      409
+    );
+    const concurrencyMsg = applyEmployeeFormApiError(
+      concurrency,
+      concurrencySetError,
+      { isEdit: false }
+    );
+    expect(concurrencySetError).not.toHaveBeenCalled();
+    expect(concurrencyMsg).toContain('concurrent transaction');
+  });
+
+  it('distinguishes IDEMPOTENCY_MISMATCH, BranchLocal 404, entity 404, FORBIDDEN_BRANCH, and Org-Admin deactivation FORBIDDEN (IDN-10, IDN-11, IDN-12, IDN-14)', () => {
+    const setError = vi.fn<UseFormSetError<EmployeeFormValues>>();
+
+    const idempotencyFeedback = buildEmployeeFormErrorFeedback(
+      new ApiClientError(
+        {
+          code: 'IDEMPOTENCY_MISMATCH',
+          message:
+            'The operation was previously submitted with a different payload. Idempotency key mismatch.',
+          details: [],
+        },
+        409
+      ),
+      setError,
+      { isEdit: false }
+    );
+    expect(idempotencyFeedback?.title).toBe('Conflicting submission');
+    expect(idempotencyFeedback?.message).not.toMatch(/idempotency/i);
+    expect(idempotencyFeedback?.isRetryable).toBe(false);
+
+    const runtime404 = buildEmployeeFormErrorFeedback(
+      new ApiClientError(
+        {
+          code: 'NOT_FOUND',
+          message:
+            'Cloud-only endpoints are not available on the BranchLocal runtime.',
+          details: [],
+        },
+        404
+      ),
+      setError,
+      { isEdit: true }
+    );
+    expect(runtime404?.title).toBe('Central Office required');
+    expect(runtime404?.message).toMatch(/Central Office \(Cloud\)/i);
+
+    const entity404 = buildEmployeeFormErrorFeedback(
+      new ApiClientError(
+        {
+          code: 'NOT_FOUND',
+          message: 'The requested resource could not be found.',
+          details: [],
+        },
+        404
+      ),
+      setError,
+      { isEdit: false }
+    );
+    expect(entity404?.title).toBe('Branch not found');
+    expect(entity404?.message).toMatch(/home branch/i);
+
+    const forbiddenBranch = formatEmployeeActionError(
+      new ApiClientError(
+        {
+          code: 'FORBIDDEN_BRANCH',
+          message:
+            'You are not authorized to access or perform operations on this branch.',
+          details: [],
+        },
+        403
+      ),
+      'Unable to update employee.'
+    );
+    expect(forbiddenBranch.title).toBe('Branch access restricted');
+    expect(forbiddenBranch.isRetryable).toBe(false);
+
+    const deactivateOrgAdmin = formatEmployeeActionError(
+      new ApiClientError(
+        {
+          code: 'FORBIDDEN',
+          message:
+            'You do not have the required permissions to perform this action.',
+          details: [],
+        },
+        403
+      ),
+      'Unable to deactivate employee.',
+      { isDeactivating: true }
+    );
+    expect(deactivateOrgAdmin.title).toBe('Access denied');
+    expect(deactivateOrgAdmin.message).toMatch(/organization-wide Admin/i);
+
+    const action422 = formatEmployeeActionError(
+      new ApiClientError(
+        {
+          code: 'VALIDATION_ERROR',
+          message: 'One or more validation errors occurred.',
+          details: [
+            { field: 'idempotency_key', issue: 'IdempotencyKey too long.' },
+            { field: 'branch_id', issue: 'Target branch is inactive.' },
+          ],
+        },
+        422
+      ),
+      'Unable to update employee.'
+    );
+    expect(action422.message).toContain('Target branch is inactive.');
+    expect(action422.message).not.toContain('IdempotencyKey');
   });
 
   it('returns fallback message for non-ApiClientError failures', () => {

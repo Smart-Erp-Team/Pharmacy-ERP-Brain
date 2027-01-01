@@ -26,6 +26,7 @@ export interface UserFormFieldsProps {
   allowedBranchIds?: readonly string[];
   lockedBranchIds?: readonly string[];
   lockRoleAndScope?: boolean;
+  autoFocusRole?: boolean;
   roleError?: string;
   branchScopeError?: string;
   branchIdsError?: string;
@@ -57,6 +58,7 @@ export function UserFormFields({
   allowedBranchIds,
   lockedBranchIds,
   lockRoleAndScope = false,
+  autoFocusRole = false,
   roleError,
   branchScopeError,
   branchIdsError,
@@ -84,6 +86,7 @@ export function UserFormFields({
           label="Role"
           options={roleOptions}
           value={role}
+          data-autofocus={autoFocusRole ? '' : undefined}
           disabled={roleAndScopeDisabled}
           error={roleError}
           onChange={(event) => {
@@ -109,10 +112,10 @@ export function UserFormFields({
           disabled={scopeDisabled}
           hint={
             !isOrgAdmin
-              ? 'Assigned branch administrators can only grant ASSIGNED branch scope.'
+              ? 'Assigned branch administrators can only grant Selected branches access.'
               : isAdmin
                 ? undefined
-                : 'Non-Admin accounts are restricted to ASSIGNED branch scope.'
+                : 'Non-Admin accounts are restricted to Selected branches access.'
           }
           error={branchScopeError}
           onChange={(event) => {

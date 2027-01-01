@@ -1,4 +1,3 @@
-import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 import { useHistoryBranchLabels } from '../hooks/useSalesBranches';
 import { Alert } from '../../../components/ui/Alert';
 import { Card } from '../../../components/ui/Card';
@@ -12,7 +11,7 @@ import { InvoicesFilterBar } from '../components/invoices/InvoicesFilterBar';
 import { SalesInvoicesHeader } from '../components/invoices/SalesInvoicesHeader';
 import { SalesInvoicesSummaryBar } from '../components/invoices/SalesInvoicesSummaryBar';
 import { SalesInvoicesTable } from '../components/invoices/SalesInvoicesTable';
-import { formatInvoicesError } from '../components/invoices/invoiceFormatters';
+import { describeInvoicesQueryError } from '../components/invoices/invoiceFormatters';
 import { useSalesInvoicesQuery } from '../hooks/useSalesInvoices';
 import { useSalesInvoicesFilters } from '../hooks/useSalesInvoicesFilters';
 
@@ -64,6 +63,10 @@ export function SalesInvoicesPage({
   }
 
   const pageData = invoicesQuery.data;
+  const invoicesError = describeInvoicesQueryError(
+    invoicesQuery.isError,
+    invoicesQuery.error
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -93,11 +96,10 @@ export function SalesInvoicesPage({
           showSkeleton={showSkeleton}
           isUpdating={isUpdating}
           isPaginationDisabled={invoicesQuery.isPlaceholderData}
-          supportRef={getServerSupportTraceId(invoicesQuery.error)}
-          errorMessage={formatInvoicesError(
-            invoicesQuery.isError,
-            invoicesQuery.error
-          )}
+          supportRef={invoicesError?.supportRef}
+          errorTitle={invoicesError?.title}
+          isRetryable={invoicesError?.isRetryable}
+          errorMessage={invoicesError?.message ?? null}
           hasActiveFilters={hasActiveFilters}
           page={page}
           pageSize={pageData?.page_size ?? DEFAULT_PAGE_SIZE}

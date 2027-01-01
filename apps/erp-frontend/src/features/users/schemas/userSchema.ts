@@ -72,7 +72,7 @@ function validateRoleAndBranchScope(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['branch_scope'],
-      message: 'Only Admin accounts can use ALL branch scope',
+      message: 'Only Admin accounts can access all branches',
     });
   }
 
@@ -83,7 +83,7 @@ function validateRoleAndBranchScope(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['branch_ids'],
-      message: 'Select at least one branch for ASSIGNED scope',
+      message: 'Select at least one branch for Selected branches access',
     });
   }
 }

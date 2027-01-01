@@ -40,6 +40,7 @@ export function LocationFormModal({
   return (
     <Modal
       open
+      closeDisabled={form.isPending}
       onClose={form.handleClose}
       eyebrow={form.isEdit ? 'Storage locations' : 'New storage location'}
       title={location ? `Edit ${location.name}` : 'Add storage location'}
@@ -66,7 +67,7 @@ export function LocationFormModal({
       <form
         id={formId}
         onSubmit={form.handleFormSubmit}
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5"
         noValidate
       >
         <ErrorAlert title="Could not save location" error={form.submitError} />

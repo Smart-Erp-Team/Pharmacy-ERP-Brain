@@ -71,12 +71,11 @@ export function SalesReturnsPage({
     return (
       <div className="flex flex-col gap-6">
         <PageHeading
-          eyebrow="Sales & POS"
           title="Sales Returns"
           description="Process branch returns and review posted stock movements and cash refunds."
         />
         <Alert variant="warning" title="Access restricted">
-          Viewing sales returns requires the sales:read permission scope.
+          You do not have permission to view sales returns.
         </Alert>
       </div>
     );
@@ -85,7 +84,6 @@ export function SalesReturnsPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Sales & POS"
         title="Sales Returns"
         description="Process branch sales returns by product unit, assign stock dispositions, and settle or inspect cash refunds."
         actions={
@@ -102,10 +100,10 @@ export function SalesReturnsPage({
       />
 
       {!canCreate ? (
-        <Alert variant="info" title="Read-only mode">
+        <Alert variant="info" title="View-only mode">
           {runtime === 'Cloud'
-            ? 'Creating sales returns is only available on a BranchLocal terminal. Cloud mode displays synchronized return history.'
-            : 'Your account has read-only access to sales returns. Posting returns requires the return:write permission scope.'}
+            ? 'View-only in Central Office. Create sales returns from a Branch Terminal.'
+            : 'Your account has view-only access to sales returns.'}
         </Alert>
       ) : null}
 

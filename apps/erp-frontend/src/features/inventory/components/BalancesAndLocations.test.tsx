@@ -49,6 +49,7 @@ import {
   handlers,
   ADMIN_MOCK_USER,
   resetMockAuth,
+  resetMockBrainState,
   resetMockDashboard,
   setMockDashboardOverviewOverride,
 } from '../../../mocks/handlers';
@@ -163,6 +164,7 @@ function BranchSelectorHarness() {
 beforeAll(() => server.listen());
 beforeEach(async () => {
   resetMockAuth();
+  resetMockBrainState();
   resetMockDashboard();
   setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
   await loginMockSalesUser(ADMIN_MOCK_USER.username);
@@ -177,6 +179,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   resetMockAuth();
+  resetMockBrainState();
   resetMockCapabilities();
   resetMockDashboard();
   tokenStorage.clearAllNodes();
@@ -378,7 +381,7 @@ describe('StockOverviewTab', () => {
       await waitFor(() => expect(activeQueryClient?.isFetching()).toBe(0), {
         timeout: 15000,
       });
-      expect(urls).toHaveLength(overview ? 6 : 4);
+      expect(urls).toHaveLength(overview ? 6 : 5);
       expect(details()).toBe(0);
       expect(summary()).toBe(0);
       if (overview) {
@@ -410,7 +413,7 @@ describe('StockOverviewTab', () => {
         expect(
           urls.filter((u) => u.pathname.endsWith('/products')).length
         ).toBe(1);
-        expect(urls).toHaveLength(7);
+        expect(urls).toHaveLength(8);
       }
     },
     25000
@@ -662,7 +665,7 @@ describe('StockBalancesTab', () => {
     expect(screen.getByText('MED-VIT-D3')).toBeDefined();
     expect(screen.getByText('400')).toBeDefined();
     expect(screen.getByText('350')).toBeDefined();
-    expect(screen.getByText('7.13')).toBeDefined();
+    expect(screen.getByText('EGP 7.13')).toBeDefined();
 
     const statusSelect = screen.getByLabelText('Status');
     expect(statusSelect).toBeInstanceOf(HTMLSelectElement);
@@ -1005,7 +1008,7 @@ describe('StockBalancesTab', () => {
     });
     expect(screen.getByText(/Support ref:/i)).toBeDefined();
     await user.click(retryTotals);
-    expect(await screen.findByText('3.00')).toBeDefined();
+    expect(await screen.findByText('EGP 3.00')).toBeDefined();
     expect(
       (await screen.findByText('Total On-Hand')).nextElementSibling?.textContent
     ).toContain('20');
@@ -1720,8 +1723,8 @@ describe('StorageLocationsTab', () => {
 
     const editDialog = screen.getByRole('dialog');
     expect(within(editDialog).queryByLabelText('Location type')).toBeNull();
-    expect(within(editDialog).getByText('DAMAGED')).toBeDefined();
-    expect(within(editDialog).getByText('Immutable')).toBeDefined();
+    expect(within(editDialog).getByText('Damaged Area')).toBeDefined();
+    expect(within(editDialog).getAllByText('Read-only')).toHaveLength(2);
 
     const editSellable = within(editDialog).getByRole('switch', {
       name: 'Sellable location',
@@ -1842,10 +1845,10 @@ describe('StorageLocationsTab', () => {
     await waitFor(() => {
       expect(screen.getByText('MAIN-SELLABLE')).toBeDefined();
     });
-    expect(screen.getByText('Cloud-only management')).toBeDefined();
+    expect(screen.getByText('Managed at Central Office')).toBeDefined();
     expect(
       screen.getByText(
-        'Storage locations are managed on Cloud Hub and replicated automatically.'
+        'Storage locations are managed from Central Office and synced automatically.'
       )
     ).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Add Location' })).toBeNull();
@@ -2151,9 +2154,9 @@ describe('StorageLocationsTab', () => {
 });
 
 it('displays cost at 2–4 decimals without treating missing values as zero', () => {
-  expect(formatUnitCost(78)).toBe('78.00');
-  expect(formatUnitCost(1.2575)).toBe('1.2575');
-  expect(formatUnitCost(0)).toBe('0.00');
+  expect(formatUnitCost(78)).toBe('EGP 78.00');
+  expect(formatUnitCost(1.2575)).toBe('EGP 1.2575');
+  expect(formatUnitCost(0)).toBe('EGP 0.00');
   expect(formatUnitCost(null)).toBe('Unavailable');
 });
 

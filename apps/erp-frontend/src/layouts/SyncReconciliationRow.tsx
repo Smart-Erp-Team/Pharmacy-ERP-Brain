@@ -41,7 +41,7 @@ export function SyncReconciliationRow({
               {branchLabel}
             </span>
             <span className="text-body-sm text-text-secondary tabular-nums">
-              Seq #{item.branch_sequence}
+              Item #{item.branch_sequence}
             </span>
             <Badge variant={badge.variant}>{badge.label}</Badge>
           </div>

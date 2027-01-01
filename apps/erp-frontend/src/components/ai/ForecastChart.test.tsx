@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Button } from '../ui/Button';
 import { ForecastChart, type ForecastDataPoint } from './ForecastChart';
 import { ForecastChartTooltip } from './ForecastChartTooltip';
 import {
@@ -45,10 +47,10 @@ describe('ForecastChart', () => {
     const chart = screen.getByRole('img', {
       name: 'Sales & Demand Forecast. Actual demand ranges from 18 to 22, Predicted demand ranges from 25 to 28, Confidence band ranges from 20 to 80. Dates from 2026-12-01 through 2026-12-04. Unit: Units.',
     });
-    expect(within(chart).getByText('2026-12-01')).toBeDefined();
-    expect(within(chart).getByText('2026-12-02')).toBeDefined();
-    expect(within(chart).getByText('2026-12-03')).toBeDefined();
-    expect(within(chart).getByText('2026-12-04')).toBeDefined();
+    expect(within(chart).getByText('01 Dec')).toBeDefined();
+    expect(within(chart).getByText('02 Dec')).toBeDefined();
+    expect(within(chart).getByText('03 Dec')).toBeDefined();
+    expect(within(chart).getByText('04 Dec')).toBeDefined();
     expect(within(chart).getByText('Units')).toBeDefined();
     // upperBound (80) expands the Y-axis domain above predicted (28)
     expect(within(chart).getByText('80')).toBeDefined();
@@ -176,9 +178,9 @@ describe('ForecastChart', () => {
     const chart = screen.getByRole('img', {
       name: 'Sales & Demand Forecast. Actual demand ranges from 18 to 24. Dates from 2026-12-01 through 2026-12-03.',
     });
-    expect(within(chart).getByText('2026-12-01')).toBeDefined();
-    expect(within(chart).getByText('2026-12-02')).toBeDefined();
-    expect(within(chart).getByText('2026-12-03')).toBeDefined();
+    expect(within(chart).getByText('01 Dec')).toBeDefined();
+    expect(within(chart).getByText('02 Dec')).toBeDefined();
+    expect(within(chart).getByText('03 Dec')).toBeDefined();
   });
 
   it('renders loading state without inventing chart series', () => {
@@ -300,8 +302,45 @@ describe('ForecastChart', () => {
         ]}
       />
     );
-    expect(screen.getByText('2026-12-04')).toBeDefined();
+    expect(screen.getByText('04 Dec 2026')).toBeDefined();
     expect(screen.getByText('28 Boxes')).toBeDefined();
     expect(screen.getByText('22 – 80 Boxes')).toBeDefined();
+  });
+
+  it('renders confidenceLabel badge without a Model prefix', () => {
+    render(
+      <ForecastChart
+        data={SAMPLE_DATA}
+        confidenceLabel="High confidence"
+        periodLabel="Next 7 days"
+      />
+    );
+
+    expect(screen.getByText('High confidence')).toBeDefined();
+    expect(screen.queryByText(/Model:/i)).toBeNull();
+  });
+
+  it('renders unavailableAction inside the degraded alert and triggers Retry', async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+
+    render(
+      <ForecastChart
+        unavailable
+        unavailableReason="The AI service is temporarily unavailable."
+        unavailableAction={
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        }
+      />
+    );
+
+    expect(screen.getByText('Forecast unavailable')).toBeDefined();
+    expect(
+      screen.getByText('The AI service is temporarily unavailable.')
+    ).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

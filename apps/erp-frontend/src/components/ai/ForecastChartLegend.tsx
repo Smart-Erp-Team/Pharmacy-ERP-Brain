@@ -12,19 +12,19 @@ export function ForecastChartLegend({
   return (
     <ul
       aria-label="Forecast chart legend"
-      className="flex flex-wrap items-center gap-6"
+      className="border-border/70 flex flex-wrap items-center gap-x-5 gap-y-2 border-b pb-3"
     >
       {hasActual ? (
-        <li className="text-body-sm text-text-secondary inline-flex items-center gap-2 font-medium">
+        <li className="text-caption text-text-secondary inline-flex items-center gap-2 font-medium">
           <span
-            className="bg-primary inline-block h-0.5 w-5"
+            className="bg-primary inline-block h-0.5 w-5 rounded-full"
             aria-hidden="true"
           />
           Actual demand
         </li>
       ) : null}
       {hasPredicted ? (
-        <li className="text-body-sm text-text-secondary inline-flex items-center gap-2 font-medium">
+        <li className="text-caption text-text-secondary inline-flex items-center gap-2 font-medium">
           <span
             className="border-ai inline-block h-0.5 w-5 border-t-2 border-dashed"
             aria-hidden="true"
@@ -33,9 +33,9 @@ export function ForecastChartLegend({
         </li>
       ) : null}
       {hasBounds ? (
-        <li className="text-body-sm text-text-secondary inline-flex items-center gap-2 font-medium">
+        <li className="text-caption text-text-secondary inline-flex items-center gap-2 font-medium">
           <span
-            className="bg-ai-soft border-ai/40 inline-block h-3 w-5 rounded-sm border"
+            className="bg-ai-soft border-ai/35 inline-block h-3 w-5 rounded-xs border"
             aria-hidden="true"
           />
           Confidence band

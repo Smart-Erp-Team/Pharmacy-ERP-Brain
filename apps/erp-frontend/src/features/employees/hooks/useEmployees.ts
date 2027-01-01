@@ -97,6 +97,7 @@ export function useEmployeesByIdsQuery(
       isPending: results.some((result) => result.isPending),
       isFetching: results.some((result) => result.isFetching),
       isError: results.some((result) => result.isError),
+      error: results.find((result) => result.isError)?.error ?? null,
       refetch: () =>
         Promise.all(results.filter((r) => r.isError).map((r) => r.refetch())),
     }),

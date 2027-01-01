@@ -18,6 +18,7 @@ const findItem = (label: string) => {
 };
 
 const homeItem = findItem('Home');
+const aiItem = findItem('AI Insights');
 const posItem = findItem('POS');
 const teamItem = findItem('Team & Branches');
 const auditItem = findItem('Audit & Settings');
@@ -61,7 +62,7 @@ describe('Navigation visibility', () => {
       'Stock & Catalog',
       'Management',
     ]);
-    expect(new Set(ALL_ITEMS.map((item) => item.icon)).size).toBe(7);
+    expect(new Set(ALL_ITEMS.map((item) => item.icon)).size).toBe(8);
     for (const stage of [2, 3] as const) {
       expect(
         getVisibleLabels(
@@ -106,6 +107,7 @@ describe('Navigation visibility', () => {
       getVisibleLabels(['Pharmacist'], PHARMACIST_SCOPES, 'Cloud', 2)
     ).toEqual([
       'Home',
+      'AI Insights',
       'Sales & Returns',
       'Stock',
       'Medicines',
@@ -114,12 +116,30 @@ describe('Navigation visibility', () => {
 
     expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'Cloud', 2)).toEqual([
       'Home',
+      'AI Insights',
       'Sales & Returns',
       'Stock',
       'Medicines',
       'Team & Branches',
       'Audit & Settings',
     ]);
+
+    expect(
+      isNavItemVisible(aiItem, {
+        roles: ['Cashier'],
+        scopes: CASHIER_SCOPES,
+        runtime: 'Cloud',
+        stage: 2,
+      })
+    ).toBe(false);
+    expect(
+      isNavItemVisible(aiItem, {
+        roles: ['Admin'],
+        scopes: ADMIN_SCOPES,
+        runtime: 'BranchLocal',
+        stage: 2,
+      })
+    ).toBe(false);
   });
 
   it('omits Branch Enrollment from authenticated Sidebar NAV_GROUPS', () => {

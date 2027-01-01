@@ -1,27 +1,10 @@
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../lib/api/errorFormatting';
-import { useEffect, useId, useRef, useState } from 'react';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm, useWatch } from 'react-hook-form';
-import { toast } from '../../../lib/toast';
+import { Alert } from '../../../components/ui/Alert';
 import type { Branch } from '../../../features/branches';
 import type { Employee } from '../../../features/employees';
-import { useCreateUserMutation } from '../hooks/useUsers';
+import { useCreateUserForm } from '../hooks/useCreateUserForm';
 import type { DirectoryQueryStatus } from '../hooks/useUsersPageState';
-import { applyCreateUserFormApiError } from '../schemas/userErrorMapper';
-import { applyUserAccessPatch } from '../hooks/userEditHelpers';
-import {
-  areBranchIdListsEqual,
-  createUserFormSchema,
-  DEFAULT_CREATE_USER_FORM_VALUES,
-  toCreateUserPayload,
-  type CreateUserFormValues,
-} from '../schemas/userSchema';
-import { Alert } from '../../../components/ui/Alert';
 import { CreateUserIdentityFields } from './CreateUserIdentityFields';
-import { UserFormFields, type UserAccessPatch } from './UserFormFields';
+import { UserFormFields } from './UserFormFields';
 import { UserFormModalShell } from './UserFormModalShell';
 
 export interface CreateUserFormModalProps {
@@ -45,79 +28,36 @@ export function CreateUserFormModal({
   onAddNewStaff,
   onClose,
 }: CreateUserFormModalProps) {
-  const formId = useId();
-  const createMutation = useCreateUserMutation();
-  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
-  const form = useForm<CreateUserFormValues>({
-    resolver: zodResolver(createUserFormSchema),
-    mode: 'onTouched',
-    defaultValues: DEFAULT_CREATE_USER_FORM_VALUES,
+  const state = useCreateUserForm({
+    eligibleEmployees,
+    employeesDirectory,
+    branches,
+    isOrgAdmin,
+    onClose,
   });
-  const [employeeId, role, branchScope, branchIds] = useWatch({
-    control: form.control,
-    name: ['employee_id', 'role', 'branch_scope', 'branch_ids'],
-  });
-  const homeBranchId =
-    eligibleEmployees.find((e) => e.employee_id === employeeId)?.branch_id ??
-    null;
-  const hasInactiveHomeBranch =
-    branchScope === 'ASSIGNED' &&
-    branches.some((b) => b.branch_id === homeBranchId && !b.is_active);
-  const prevEmployeeIdRef = useRef<string>(employeeId);
-  useEffect(() => {
-    if (prevEmployeeIdRef.current === employeeId) return;
-    prevEmployeeIdRef.current = employeeId;
-    const nextIds =
-      branchScope === 'ASSIGNED' && homeBranchId ? [homeBranchId] : [];
-    if (!areBranchIdListsEqual(form.getValues('branch_ids'), nextIds)) {
-      form.setValue('branch_ids', nextIds, { shouldDirty: true });
-      if (nextIds.length > 0) form.clearErrors('branch_ids');
-    }
-  }, [branchScope, employeeId, homeBranchId, form]);
-  const { errors } = form.formState;
-  const { isPending } = createMutation;
-  const isDirReady =
-    !employeesDirectory.isLoading && !employeesDirectory.isError;
-  const hasNoEligibleEmployees = isDirReady && eligibleEmployees.length === 0;
-  const isBlocked =
-    !isDirReady || hasNoEligibleEmployees || hasInactiveHomeBranch;
-  const lockedBranchIds =
-    branchScope === 'ASSIGNED' && homeBranchId ? [homeBranchId] : undefined;
-  const onSubmit = form.handleSubmit(async (values) => {
-    if (isPending || isBlocked) return;
-    setSubmitError(null);
-    try {
-      await createMutation.mutateAsync({
-        payload: toCreateUserPayload(values, homeBranchId),
-      });
-      toast.success(`User account "${values.username.trim()}" created`);
-      onClose();
-    } catch (error) {
-      const formError = applyCreateUserFormApiError(error, form.setError);
-      setSubmitError(errorFeedback(error, formError));
-    }
-  });
+  const { errors } = state.form.formState;
+
   return (
     <UserFormModalShell
-      formId={formId}
+      formId={state.formId}
       eyebrow="New user account"
       title="Create user account"
       submitLabel="Create user"
       errorTitle="Could not create user account"
-      submitError={submitError}
-      isPending={isPending}
-      isSubmitDisabled={isPending || isBlocked}
+      submitError={state.submitError}
+      isPending={state.isPending}
+      isSubmitDisabled={state.isPending || state.isBlocked}
       employeesDirectory={employeesDirectory}
       branchesDirectory={branchesDirectory}
-      onClose={() => !isPending && onClose()}
-      onSubmit={onSubmit}
+      onClose={() => !state.isPending && onClose()}
+      onSubmit={state.onSubmit}
     >
-      {!isOrgAdmin && (
-        <p className="text-body-sm text-text-secondary border-border bg-background rounded-md border px-3 py-2">
+      {!isOrgAdmin ? (
+        <p className="text-body-sm text-text-secondary border-border bg-background/60 rounded-md border px-3.5 py-2">
           Employees in your assigned branches
         </p>
-      )}
-      {hasInactiveHomeBranch ? (
+      ) : null}
+      {state.hasInactiveHomeBranch ? (
         <Alert variant="warning" title="Inactive home branch">
           This employee&apos;s home branch is inactive. Reactivate the branch or
           transfer the employee first.
@@ -126,9 +66,9 @@ export function CreateUserFormModal({
       <CreateUserIdentityFields
         eligibleEmployees={eligibleEmployees}
         employeesDirectory={employeesDirectory}
-        hasNoEligibleEmployees={hasNoEligibleEmployees}
-        disabled={isPending}
-        register={form.register}
+        hasNoEligibleEmployees={state.hasNoEligibleEmployees}
+        disabled={state.isPending}
+        register={state.form.register}
         errors={errors}
         onAddNewStaff={
           onAddNewStaff
@@ -139,29 +79,23 @@ export function CreateUserFormModal({
             : undefined
         }
       />
-      <UserFormFields
-        role={role}
-        branchScope={branchScope}
-        branchIds={branchIds}
-        branches={branches}
-        branchesDirectory={branchesDirectory}
-        disabled={isPending}
-        isOrgAdmin={isOrgAdmin}
-        allowedBranchIds={allowedBranchIds}
-        lockedBranchIds={lockedBranchIds}
-        roleError={errors.role?.message}
-        branchScopeError={errors.branch_scope?.message}
-        branchIdsError={errors.branch_ids?.message}
-        onAccessChange={(patch: UserAccessPatch) =>
-          applyUserAccessPatch(
-            form,
-            patch,
-            branchScope,
-            isOrgAdmin,
-            homeBranchId
-          )
-        }
-      />
+      <div className="border-border flex flex-col gap-4 border-t pt-4">
+        <UserFormFields
+          role={state.role}
+          branchScope={state.branchScope}
+          branchIds={state.branchIds}
+          branches={branches}
+          branchesDirectory={branchesDirectory}
+          disabled={state.isPending}
+          isOrgAdmin={isOrgAdmin}
+          allowedBranchIds={allowedBranchIds}
+          lockedBranchIds={state.lockedBranchIds}
+          roleError={errors.role?.message}
+          branchScopeError={errors.branch_scope?.message}
+          branchIdsError={errors.branch_ids?.message}
+          onAccessChange={state.handleAccessChange}
+        />
+      </div>
     </UserFormModalShell>
   );
 }

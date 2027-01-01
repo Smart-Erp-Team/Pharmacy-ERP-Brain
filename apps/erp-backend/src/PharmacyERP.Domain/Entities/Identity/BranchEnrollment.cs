@@ -8,6 +8,7 @@ public sealed class BranchEnrollment
 {
     private byte[] _tokenHash = Array.Empty<byte>();
     private byte[]? _runtimeCredentialHash;
+    private byte[]? _previousRuntimeCredentialHash;
 
     public Guid EnrollmentId { get; private set; }
     public Guid OrganizationId { get; private set; }
@@ -28,6 +29,17 @@ public sealed class BranchEnrollment
         private set => _runtimeCredentialHash = value?.ToArray();
     }
     public DateTimeOffset? RuntimeCredentialExpiresAt { get; private set; }
+    /// <summary>
+    /// SHA-256 hash of the immediately preceding runtime credential retained during a short sliding-refresh
+    /// grace window so mid-flight network drops never strand an enrolled BranchLocal terminal.
+    /// Returned as a defensive copy so callers cannot mutate the stored digest.
+    /// </summary>
+    public byte[]? PreviousRuntimeCredentialHash
+    {
+        get => _previousRuntimeCredentialHash?.ToArray();
+        private set => _previousRuntimeCredentialHash = value?.ToArray();
+    }
+    public DateTimeOffset? PreviousRuntimeCredentialExpiresAt { get; private set; }
     public DateTimeOffset ExpiresAt { get; private set; }
     public DateTimeOffset? UsedAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -98,11 +110,62 @@ public sealed class BranchEnrollment
     }
 
     /// <summary>
-    /// Revokes an active runtime sync credential when superseded by a newer enrollment redemption.
+    /// Rotates the active runtime sync credential atomically, moving the current hash into the
+    /// bounded previous-credential grace slot (<c>min(currentExpiry, previousGraceExpiresAt)</c>)
+    /// and installing the new 32-byte SHA-256 hash and expiry timestamp.
+    /// </summary>
+    public void RotateRuntimeCredential(
+        byte[] newHash,
+        DateTimeOffset newExpiresAt,
+        DateTimeOffset previousGraceExpiresAt,
+        DateTimeOffset now)
+    {
+        if (!UsedAt.HasValue
+            || _runtimeCredentialHash is null
+            || !RuntimeCredentialExpiresAt.HasValue
+            || RuntimeCredentialExpiresAt.Value <= now)
+        {
+            throw new EnrollmentTokenInvalidOrExpiredException();
+        }
+
+        if (newHash is null || newHash.Length != 32)
+        {
+            throw new ArgumentException("New runtime credential hash must be a 32-byte SHA-256 hash.", nameof(newHash));
+        }
+
+        if (newExpiresAt <= now)
+        {
+            throw new ArgumentException("New runtime credential expiry must be strictly in the future.", nameof(newExpiresAt));
+        }
+
+        var effectivePreviousExpiry = RuntimeCredentialExpiresAt.Value < previousGraceExpiresAt
+            ? RuntimeCredentialExpiresAt.Value
+            : previousGraceExpiresAt;
+
+        if (effectivePreviousExpiry > now)
+        {
+            PreviousRuntimeCredentialHash = _runtimeCredentialHash.ToArray();
+            PreviousRuntimeCredentialExpiresAt = effectivePreviousExpiry;
+        }
+        else
+        {
+            PreviousRuntimeCredentialHash = null;
+            PreviousRuntimeCredentialExpiresAt = null;
+        }
+
+        RuntimeCredentialHash = newHash.ToArray();
+        RuntimeCredentialExpiresAt = newExpiresAt;
+    }
+
+    /// <summary>
+    /// Revokes an active runtime sync credential (and any previous grace credential) when superseded
+    /// by a newer enrollment redemption.
     /// </summary>
     public void RevokeRuntimeCredential(DateTimeOffset revokedAt)
     {
         RuntimeCredentialHash = null;
         RuntimeCredentialExpiresAt = revokedAt;
+        PreviousRuntimeCredentialHash = null;
+        PreviousRuntimeCredentialExpiresAt = null;
     }
 }

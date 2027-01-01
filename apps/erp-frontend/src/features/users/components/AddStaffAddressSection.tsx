@@ -24,6 +24,7 @@ export function AddStaffAddressSection({
   const [addressOpen, setAddressOpen] = useState(false);
   const { errors } = form.formState;
   const expanded = addressOpen || Boolean(errors.address);
+  const isCheckboxDisabled = disabled || !selectedBranch;
 
   const handleToggleBranchAddress = (checked: boolean) => {
     onUseBranchAddressChange(checked);
@@ -36,13 +37,13 @@ export function AddStaffAddressSection({
   };
 
   return (
-    <div className="border-border rounded-md border p-3">
+    <div className="border-border bg-background/50 rounded-md border px-3.5 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           aria-expanded={expanded}
           onClick={() => setAddressOpen((prev) => !prev)}
-          className="text-body-sm text-text hover:text-primary inline-flex cursor-pointer items-center gap-1.5 font-semibold"
+          className="text-body-sm text-text hover:text-primary focus-visible:ring-primary/30 inline-flex cursor-pointer items-center gap-1.5 rounded-sm font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
         >
           {expanded ? (
             <ChevronDown className="h-4 w-4" aria-hidden="true" />
@@ -51,11 +52,18 @@ export function AddStaffAddressSection({
           )}
           Address details
         </button>
-        <label className="text-body-sm text-text-secondary inline-flex cursor-pointer items-center gap-2">
+        <label
+          className={`text-body-sm text-text-secondary inline-flex items-center gap-2 select-none ${
+            isCheckboxDisabled
+              ? 'cursor-not-allowed opacity-60'
+              : 'cursor-pointer'
+          }`}
+        >
           <input
             type="checkbox"
             checked={useBranchAddress}
-            disabled={disabled || !selectedBranch}
+            disabled={isCheckboxDisabled}
+            className="border-border-strong accent-primary focus-visible:ring-primary/30 h-4 w-4 cursor-pointer rounded-xs focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none disabled:cursor-not-allowed"
             onChange={(event) =>
               handleToggleBranchAddress(event.target.checked)
             }
@@ -64,7 +72,7 @@ export function AddStaffAddressSection({
         </label>
       </div>
       {expanded ? (
-        <div className="mt-3">
+        <div className="border-border mt-3 border-t pt-3">
           <AddressFields
             registrations={{
               line1: form.register('address.line1'),

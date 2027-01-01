@@ -14,7 +14,7 @@ export interface LandingNavbarProps {
 }
 
 const FOCUS_RING =
-  'focus-visible:ring-primary/40 rounded-sm focus-visible:ring-2 focus-visible:outline-none';
+  'focus-visible:ring-primary/30 rounded-sm focus-visible:ring-2 focus-visible:outline-none';
 
 export function LandingNavbar({
   loginPath,
@@ -25,8 +25,8 @@ export function LandingNavbar({
   const menuToggleRef = useRef<HTMLButtonElement>(null);
 
   return (
-    <header className="border-border bg-surface/95 sticky top-0 z-30 border-b backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+    <header className="border-border bg-surface/95 sticky top-0 z-30 border-b">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <a
           href="#top"
           aria-label="ForgeERP home"
@@ -37,13 +37,13 @@ export function LandingNavbar({
 
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-5 lg:flex xl:gap-6"
+          className="hidden items-center gap-6 lg:flex xl:gap-7"
         >
           {LANDING_NAV_LINKS.map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className={`text-text-secondary hover:text-text text-sm font-medium whitespace-nowrap transition-colors ${FOCUS_RING}`}
+              className={`text-text-secondary hover:text-text text-body-sm font-medium whitespace-nowrap transition-colors duration-150 ${FOCUS_RING}`}
             >
               {link.label}
             </a>
@@ -53,11 +53,12 @@ export function LandingNavbar({
         <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
           <div className="hidden lg:block">
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
               isLoading={isActivatingTerminal}
               disabled={isActivatingTerminal}
               onClick={onActivateTerminal}
+              className="text-text-secondary hover:text-text"
             >
               Activate Terminal
             </Button>
@@ -69,8 +70,8 @@ export function LandingNavbar({
               variant: 'primary',
               size: 'sm',
               className: isActivatingTerminal
-                ? 'pointer-events-none opacity-60'
-                : '',
+                ? 'pointer-events-none px-3.5 opacity-60'
+                : 'px-3.5',
             })}
           >
             Sign in
@@ -82,10 +83,13 @@ export function LandingNavbar({
             aria-label={
               isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'
             }
+            title={
+              isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'
+            }
             aria-expanded={isMenuOpen}
             aria-controls="landing-mobile-nav"
             onClick={() => setIsMenuOpen((prev) => !prev)}
-            className="text-text-secondary hover:bg-background hover:text-text focus-visible:ring-primary/40 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-sm transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 lg:hidden"
+            className="text-text-secondary hover:bg-background hover:text-text focus-visible:ring-primary/30 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-sm transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 lg:hidden"
           >
             {isActivatingTerminal ? (
               <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />

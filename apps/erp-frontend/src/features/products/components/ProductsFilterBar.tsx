@@ -1,10 +1,14 @@
 import type { ClipboardEvent } from 'react';
-import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { useMemo } from 'react';
 import { Search } from 'lucide-react';
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
-import { Toggle } from '../../../components/ui/Toggle';
+import {
+  StatusFilterControl,
+  type EntityStatusFilter,
+} from '../../../components/ui/StatusFilterControl';
+import { TableToolbar } from '../../../components/ui/TableToolbar';
 import {
   extractBarcodeSearchTerm,
   parseGs1Barcode,
@@ -15,27 +19,28 @@ import { buildProductCategoryOptions } from '../hooks/useProductsPageState';
 export interface ProductsFilterBarProps {
   searchTerm: string;
   selectedCategoryId: string;
-  includeInactive: boolean;
+  statusFilter: EntityStatusFilter;
   categories: readonly ProductCategory[];
   hasActiveFilters: boolean;
   isBranchLocal?: boolean;
   onSearchChange: (value: string) => void;
   onCategoryChange: (categoryId: string) => void;
-  onIncludeInactiveChange: (includeInactive: boolean) => void;
+  onStatusFilterChange: (status: EntityStatusFilter) => void;
   onResetFilters: () => void;
 }
 
 export function ProductsFilterBar({
   searchTerm,
   selectedCategoryId,
-  includeInactive,
+  statusFilter,
   categories,
   hasActiveFilters,
   onSearchChange,
   onCategoryChange,
-  onIncludeInactiveChange,
+  onStatusFilterChange,
   onResetFilters,
 }: ProductsFilterBarProps) {
+  const includeInactive = statusFilter !== 'active';
   const categoryOptions = useMemo(
     () =>
       buildProductCategoryOptions(categories, {
@@ -60,43 +65,42 @@ export function ProductsFilterBar({
   };
 
   return (
-    <div className="border-border bg-background/40 border-b px-5 py-3.5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end">
-        <div className="flex-1 lg:min-w-56">
-          <Input
-            clearable
-            data-primary-search="true"
-            data-barcode-input="true"
-            onClear={() => onSearchChange('')}
-            label="Search products"
-            placeholder="Search product name, code, or barcode..."
-            leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-            onPaste={handleSearchPaste}
-          />
-        </div>
-
-        <div className="lg:w-52 2xl:w-60">
-          <Select
-            label="Category"
-            options={categoryOptions}
-            value={selectedCategoryId}
-            onChange={(event) => onCategoryChange(event.target.value)}
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4 lg:pb-1">
-          <Toggle
-            label="Include inactive"
-            checked={includeInactive}
-            onChange={onIncludeInactiveChange}
+    <TableToolbar
+      search={
+        <Input
+          clearable
+          data-primary-search="true"
+          data-barcode-input="true"
+          onClear={() => onSearchChange('')}
+          aria-label="Search products"
+          placeholder="Search product name, code, or barcode..."
+          leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+          value={searchTerm}
+          onChange={(event) => onSearchChange(event.target.value)}
+          onPaste={handleSearchPaste}
+        />
+      }
+      filters={
+        <>
+          <div className="w-48">
+            <Select
+              aria-label="Category"
+              options={categoryOptions}
+              value={selectedCategoryId}
+              onChange={(event) => onCategoryChange(event.target.value)}
+            />
+          </div>
+          <StatusFilterControl
+            label=""
+            value={statusFilter}
+            onChange={onStatusFilterChange}
+            ariaLabel="Product status filter"
           />
           {hasActiveFilters ? (
             <ClearFiltersButton onClick={onResetFilters} />
           ) : null}
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }

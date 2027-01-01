@@ -1,20 +1,26 @@
 import { isPlainRecord } from '../../../lib/api/normalizers';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import {
-  formatApiErrorMessage,
   getServerSupportTraceId,
+  type ErrorFeedback,
 } from '../../../lib/api/errorFormatting';
+import { formatCatalogMutationError } from '../schemas/catalogErrorMapper';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '../../../lib/toast';
+import type { EntityStatusFilter } from '../../../components/ui/StatusFilterControl';
 import { useAuth } from '../../../hooks/useAuth';
 import { canWriteCatalog as checkCanWriteCatalog } from '../../../lib/auth/permissions';
-import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
 } from '../../../lib/api/pagination';
 import type { Product, ProductCategory } from '../../../types/api';
 import {
@@ -22,6 +28,7 @@ import {
   type CategoryTreeNode,
 } from '../schemas/categorySchema';
 import { readProductLink } from '../schemas/productSchema';
+import type { ProductDetailsTabSlug } from '../components/productDetailsTabs';
 import { usePatchProductMutation } from './useCatalogMutations';
 import {
   useAllProductCategoriesQuery,
@@ -54,6 +61,36 @@ export interface ProductModalState {
   product: Product | null;
 }
 
+export type { ProductDetailsTabSlug };
+
+const PRODUCT_DETAILS_TAB_SLUGS: readonly ProductDetailsTabSlug[] = [
+  'info',
+  'uoms',
+  'reorder',
+  'forecast',
+];
+
+const GUID_PATTERN = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
+const NIL_GUID = '00000000-0000-0000-0000-000000000000';
+
+function readProductTabSlug(
+  params: URLSearchParams
+): ProductDetailsTabSlug | null {
+  const raw = params.get('tab')?.trim().toLowerCase() ?? '';
+  return PRODUCT_DETAILS_TAB_SLUGS.find((slug) => slug === raw) ?? null;
+}
+
+function readProductBranchId(
+  params: URLSearchParams,
+  canAccessBranch: (branchId: string) => boolean
+): string | null {
+  const raw = params.get('branchId')?.trim().toLowerCase() ?? '';
+  if (!raw || !GUID_PATTERN.test(raw) || raw === NIL_GUID) {
+    return null;
+  }
+  return canAccessBranch(raw) ? raw : null;
+}
+
 function readCatalogEntryState(
   entry: unknown,
   scope: string
@@ -65,11 +102,25 @@ function readCatalogEntryState(
     : undefined;
 }
 
+function readStatusFilter(
+  catalog: Record<string, unknown> | undefined
+): EntityStatusFilter {
+  if (
+    catalog?.statusFilter === 'active' ||
+    catalog?.statusFilter === 'inactive' ||
+    catalog?.statusFilter === 'all'
+  ) {
+    return catalog.statusFilter;
+  }
+  return catalog?.includeInactive === true ? 'all' : 'active';
+}
+
 export function useProductsPageState(
   options: UseProductsPageStateOptions = {}
 ) {
   const pageSize = options.pageSize ?? PRODUCTS_PAGE_SIZE;
-  const { runtime, currentUser, activeNode, isInitializing } = useAuth();
+  const { runtime, currentUser, activeNode, isInitializing, canAccessBranch } =
+    useAuth();
   const scope = JSON.stringify([
     activeNode,
     runtime,
@@ -82,6 +133,12 @@ export function useProductsPageState(
 
   const [params, setParams] = useSearchParams();
   const selectedProductId = readProductLink(params);
+  const initialDetailsTab = selectedProductId
+    ? readProductTabSlug(params)
+    : null;
+  const initialDetailsBranchId = selectedProductId
+    ? readProductBranchId(params, canAccessBranch)
+    : null;
   const location = useLocation();
   const catalog =
     selectedProductId && currentUser
@@ -96,14 +153,19 @@ export function useProductsPageState(
       ? catalog.selectedCategoryId
       : ''
   );
-  const [includeInactive, setIncludeInactive] = useState(
-    catalog?.includeInactive === true
+  const [statusFilter, setStatusFilter] = useState<EntityStatusFilter>(() =>
+    readStatusFilter(catalog)
   );
+  const includeInactive = statusFilter !== 'active';
+  const isInactiveOnly = statusFilter === 'inactive';
 
   const normalizedSearch = searchTerm.trim();
-  const debouncedSearch = useDebouncedValue(normalizedSearch);
+  const debouncedSearch = useDebouncedValue(
+    normalizedSearch,
+    DEFAULT_DEBOUNCE_DELAY_MS
+  );
   const effectiveSearch = extractBarcodeSearchTerm(debouncedSearch);
-  const scopeKey = `${effectiveSearch}|${selectedCategoryId}|${String(includeInactive)}`;
+  const scopeKey = `${effectiveSearch}|${selectedCategoryId}|${statusFilter}`;
   const [paging, setPaging] = useState<{ scope: string; page: number }>({
     scope: scopeKey,
     page:
@@ -130,7 +192,7 @@ export function useProductsPageState(
       typeof restored.selectedCategoryId === 'string'
         ? restored.selectedCategoryId
         : '';
-    const nextInactive = restored.includeInactive === true;
+    const nextStatus = readStatusFilter(restored);
     const nextPage =
       typeof restored.page === 'number' &&
       Number.isSafeInteger(restored.page) &&
@@ -140,9 +202,9 @@ export function useProductsPageState(
     const timer = window.setTimeout(() => {
       setSearchTerm(nextSearch);
       setSelectedCategoryId(nextCategory);
-      setIncludeInactive(nextInactive);
+      setStatusFilter(nextStatus);
       setPaging({
-        scope: `${nextSearch.trim()}|${nextCategory}|${String(nextInactive)}`,
+        scope: `${nextSearch.trim()}|${nextCategory}|${nextStatus}`,
         page: nextPage,
       });
     }, 0);
@@ -161,8 +223,13 @@ export function useProductsPageState(
 
   function setSelectedProductId(id: string | null) {
     const next = new URLSearchParams(params);
-    if (id === null) next.delete('productId');
-    else next.set('productId', id);
+    if (id === null) {
+      next.delete('productId');
+      next.delete('tab');
+      next.delete('branchId');
+    } else {
+      next.set('productId', id);
+    }
     setParams(next, {
       replace: id === null,
       state:
@@ -173,6 +240,7 @@ export function useProductsPageState(
                 scope,
                 searchTerm,
                 selectedCategoryId,
+                statusFilter,
                 includeInactive,
                 page: effectivePage,
               },
@@ -187,6 +255,12 @@ export function useProductsPageState(
     ProductModalState & { scope: string }
   >({ mode: null, product: null, scope: '' });
   const [togglingProductIds, setTogglingProductIds] = useState<string[]>([]);
+  const [pendingStatusChange, setPendingStatusChange] = useState<{
+    product: Product;
+    nextActive: boolean;
+  } | null>(null);
+  const [statusChangeError, setStatusChangeError] =
+    useState<ErrorFeedback | null>(null);
   const togglingIdsRef = useRef<Set<string>>(new Set());
 
   const modalScope = JSON.stringify([
@@ -250,8 +324,8 @@ export function useProductsPageState(
   );
   const productsQuery = useProductsQuery(
     {
-      page: effectivePage,
-      page_size: pageSize,
+      page: isInactiveOnly ? DEFAULT_PAGE : effectivePage,
+      page_size: isInactiveOnly ? MAX_PAGE_SIZE : pageSize,
       search: effectiveSearch || undefined,
       category_id: selectedCategoryId || undefined,
       include_inactive: includeInactive,
@@ -265,12 +339,29 @@ export function useProductsPageState(
     () => categoriesQuery.data ?? [],
     [categoriesQuery.data]
   );
-  const products = useMemo(
+  const rawProducts = useMemo(
     () => productsQuery.data?.items ?? [],
     [productsQuery.data?.items]
   );
-  const totalCount = productsQuery.data ? productsQuery.data.total_count : null;
-  const hasNextPage = hasNextNumberedPage(productsQuery.data);
+  const inactiveProducts = useMemo(
+    () => (isInactiveOnly ? rawProducts.filter((item) => !item.is_active) : []),
+    [isInactiveOnly, rawProducts]
+  );
+  const products = useMemo(() => {
+    if (!isInactiveOnly) return rawProducts;
+    const start = (effectivePage - 1) * pageSize;
+    return inactiveProducts.slice(start, start + pageSize);
+  }, [effectivePage, inactiveProducts, isInactiveOnly, pageSize, rawProducts]);
+  const totalCount = isInactiveOnly
+    ? productsQuery.data
+      ? inactiveProducts.length
+      : null
+    : productsQuery.data
+      ? productsQuery.data.total_count
+      : null;
+  const hasNextPage = isInactiveOnly
+    ? effectivePage * pageSize < inactiveProducts.length
+    : hasNextNumberedPage(productsQuery.data);
 
   // Auto-clamp empty Page-2+ back to the last non-empty page when totalCount > 0.
   useEffect(() => {
@@ -337,9 +428,9 @@ export function useProductsPageState(
   const handleCategorySelect = (categoryId: string) => {
     handleCategoryChange(selectedCategoryId === categoryId ? '' : categoryId);
   };
-  const handleIncludeInactiveChange = (nextIncludeInactive: boolean) => {
-    setIncludeInactive(nextIncludeInactive);
-    if (!nextIncludeInactive && selectedCategoryId) {
+  const handleStatusFilterChange = (nextStatus: EntityStatusFilter) => {
+    setStatusFilter(nextStatus);
+    if (nextStatus === 'active' && selectedCategoryId) {
       const selected = categories.find(
         (item) => item.category_id === selectedCategoryId
       );
@@ -350,7 +441,7 @@ export function useProductsPageState(
   const resetFilters = () => {
     setSearchTerm('');
     setSelectedCategoryId('');
-    setIncludeInactive(false);
+    setStatusFilter('active');
     resetPagination();
   };
   const handlePageChange = (nextPage: number) => {
@@ -359,10 +450,32 @@ export function useProductsPageState(
     setPaging({ scope: scopeKey, page: nextPage });
   };
 
-  const handleToggleActive = async (product: Product, nextActive: boolean) => {
+  const requestStatusChange = (product: Product, nextActive: boolean) => {
     if (!canWriteCatalog || togglingIdsRef.current.has(product.product_id)) {
       return;
     }
+    setStatusChangeError(null);
+    setPendingStatusChange({ product, nextActive });
+  };
+
+  const cancelStatusChange = () => {
+    if (
+      pendingStatusChange &&
+      togglingIdsRef.current.has(pendingStatusChange.product.product_id)
+    ) {
+      return;
+    }
+    setPendingStatusChange(null);
+    setStatusChangeError(null);
+  };
+
+  const confirmStatusChange = async () => {
+    if (!pendingStatusChange) return;
+    const { product, nextActive } = pendingStatusChange;
+    if (!canWriteCatalog || togglingIdsRef.current.has(product.product_id)) {
+      return;
+    }
+    setStatusChangeError(null);
     togglingIdsRef.current.add(product.product_id);
     setTogglingProductIds((prev) =>
       prev.includes(product.product_id) ? prev : [...prev, product.product_id]
@@ -375,12 +488,19 @@ export function useProductsPageState(
       toast.success(
         `${product.name} marked ${nextActive ? 'active' : 'inactive'}`
       );
+      setPendingStatusChange(null);
     } catch (error) {
-      const message = formatApiErrorMessage(
+      const message = formatCatalogMutationError(
         error,
         'Unable to update product status.'
       );
-      toast.error(message, { supportRef: getServerSupportTraceId(error) });
+      setStatusChangeError({
+        title: nextActive
+          ? 'Could not restore product'
+          : 'Could not deactivate product',
+        message,
+        supportRef: getServerSupportTraceId(error),
+      });
     } finally {
       togglingIdsRef.current.delete(product.product_id);
       setTogglingProductIds((prev) =>
@@ -392,15 +512,18 @@ export function useProductsPageState(
   const hasActiveFilters =
     normalizedSearch.length > 0 ||
     selectedCategoryId.length > 0 ||
-    includeInactive;
+    statusFilter !== 'active';
 
   return {
     canWriteCatalog,
     isBranchLocal,
     selectedProductId,
+    initialDetailsTab,
+    initialDetailsBranchId,
     setSelectedProductId,
     searchTerm,
     selectedCategoryId,
+    statusFilter,
     includeInactive,
     hasActiveFilters,
     page: effectivePage,
@@ -442,12 +565,16 @@ export function useProductsPageState(
     closeProductModal: () =>
       setProductModalState({ mode: null, product: null }),
     togglingProductIds,
+    pendingStatusChange,
+    statusChangeError,
     handleSearchChange,
     handleCategoryChange,
     handleCategorySelect,
-    handleIncludeInactiveChange,
+    handleStatusFilterChange,
     resetFilters,
     handlePageChange,
-    handleToggleActive,
+    requestStatusChange,
+    confirmStatusChange,
+    cancelStatusChange,
   };
 }

@@ -37,36 +37,22 @@ export function PosCartPanel({
   currencyCode,
   buildOrderDetailPath,
 }: PosCartPanelProps) {
-  const { addItem, updateQuantity, removeItem, hydrateFromSession, clearCart } =
-    useCartStore.getState();
-  const {
-    control,
-    register,
-    getValues,
-    handleSubmit,
-    setError,
-    reset,
-    formState,
-  } = useForm<SalesOrderLinesFormValues>({
+  const store = useCartStore.getState();
+  const { hydrateFromSession } = store;
+  const form = useForm<SalesOrderLinesFormValues>({
     resolver: zodResolver(salesOrderLinesFormSchema),
     defaultValues: { lines: [] },
     mode: 'onTouched',
   });
+  const { reset } = form;
   const { fields, append, update, remove } = useFieldArray({
-    control,
+    control: form.control,
     name: 'lines',
   });
-  const {
-    createMutation,
-    submitError,
-    setSubmitError,
-    submitIntent,
-    setSubmitIntent,
-    onSubmit,
-  } = usePosCartSubmit({
+  const submitState = usePosCartSubmit({
     userId,
     branchId,
-    setError,
+    setError: form.setError,
     reset,
     buildOrderDetailPath,
   });
@@ -74,15 +60,17 @@ export function PosCartPanel({
   useEffect(() => {
     if (!userId || !branchId) return;
     hydrateFromSession(userId, branchId);
-    reset({ lines: cartItemsToOrderLineValues(useCartStore.getState().items) });
+    reset({
+      lines: cartItemsToOrderLineValues(useCartStore.getState().items),
+    });
   }, [userId, branchId, hydrateFromSession, reset]);
 
   useEffect(() => () => flushCartPersistence(), []);
 
   const handleAddLine = (picked: PickedCatalogLineInput) => {
-    setSubmitError(null);
-    addItem(toCartItemSnapshot(picked));
-    const currentLines = getValues('lines');
+    submitState.setSubmitError(null);
+    store.addItem(toCartItemSnapshot(picked));
+    const currentLines = form.getValues('lines');
     const idx = findMatchingOrderLineIndex(
       currentLines,
       picked.productId,
@@ -92,7 +80,8 @@ export function PosCartPanel({
     else append(toOrderLineFormValue(picked));
   };
 
-  const pending = formState.isSubmitting || createMutation.isPending;
+  const pending =
+    form.formState.isSubmitting || submitState.createMutation.isPending;
 
   return (
     <fieldset
@@ -118,31 +107,35 @@ export function PosCartPanel({
         </div>
         <div className="min-w-0 xl:sticky xl:top-[84px]">
           <PosCartFormCard
-            control={control}
+            control={form.control}
             fields={fields}
-            errors={formState.errors}
-            register={register}
-            submitError={submitError}
+            errors={form.formState.errors}
+            register={form.register}
+            submitError={submitState.submitError}
             currencyCode={currencyCode}
             pending={pending}
-            submitIntent={submitIntent}
+            submitIntent={submitState.submitIntent}
             canSubmit={fields.length > 0 && Boolean(branchId) && isBranchActive}
-            onSubmit={handleSubmit(onSubmit)}
-            onSaveDraft={() => setSubmitIntent('draft')}
-            onCreateAndCheckout={() => setSubmitIntent('checkout')}
+            onSubmit={form.handleSubmit(submitState.onSubmit)}
+            onSaveDraft={() => submitState.setSubmitIntent('draft')}
+            onCreateAndCheckout={() => submitState.setSubmitIntent('checkout')}
             onClearCart={() => {
-              clearCart();
-              reset({ lines: [] });
-              setSubmitError(null);
+              store.clearCart();
+              form.reset({ lines: [] });
+              submitState.setSubmitError(null);
             }}
             onQuantityChange={(line, raw) => {
               const parsed = parsePositiveNumber(raw);
               if (parsed !== null) {
-                updateQuantity(line.product_id, line.product_uom_id, parsed);
+                store.updateQuantity(
+                  line.product_id,
+                  line.product_uom_id,
+                  parsed
+                );
               }
             }}
             onRemoveLine={(index, line) => {
-              removeItem(line.product_id, line.product_uom_id);
+              store.removeItem(line.product_id, line.product_uom_id);
               remove(index);
             }}
           />

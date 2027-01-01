@@ -17,9 +17,21 @@ export function ProductSubUnitCodesSection({
   register,
   errors,
 }: ProductSubUnitCodesSectionProps) {
+  const hasCodeOrNameErrors = Boolean(
+    errors.main_uom?.uom_code ||
+    errors.main_uom?.display_name ||
+    errors.strip_uom?.uom_code ||
+    errors.strip_uom?.display_name ||
+    errors.tablet_uom?.uom_code ||
+    errors.tablet_uom?.display_name
+  );
+
   return (
-    <details className="text-body-sm text-text-secondary">
-      <summary className="hover:text-text cursor-pointer font-medium">
+    <details
+      open={hasCodeOrNameErrors || undefined}
+      className="text-body-sm text-text-secondary"
+    >
+      <summary className="hover:text-text focus-visible:ring-primary/40 w-fit cursor-pointer rounded-sm font-medium focus-visible:ring-2 focus-visible:outline-none">
         Customize unit codes
       </summary>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -1,11 +1,10 @@
-import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { X } from 'lucide-react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { useSalesInvoiceQuery } from '../../hooks/useSalesInvoices';
-import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
+import { describeSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
 import { CreateSalesReturnForm } from './CreateSalesReturnForm';
 import { ReturnInvoicePicker } from './ReturnInvoicePicker';
 
@@ -34,6 +33,14 @@ export function CreateSalesReturnSection({
   const invoiceQuery = useSalesInvoiceQuery(normalizedInvoiceId || undefined, {
     enabled: Boolean(normalizedInvoiceId),
   });
+  const invoiceError = invoiceQuery.isError
+    ? describeSalesReturnQueryError(invoiceQuery.error, {
+        fallbackTitle: 'Could not load invoice',
+        fallbackMessage: 'Unable to load the selected invoice.',
+        resourceLabel: 'sales invoices',
+        notFoundTitle: 'Invoice not found',
+      })
+    : null;
 
   return (
     <Card>
@@ -74,35 +81,33 @@ export function CreateSalesReturnSection({
             <Skeleton className="h-14 w-full" />
             <Skeleton className="h-24 w-full" />
           </div>
-        ) : invoiceQuery.isError ? (
+        ) : invoiceError ? (
           <Alert
-            supportRef={getServerSupportTraceId(invoiceQuery.error)}
+            supportRef={invoiceError.supportRef}
             variant="danger"
-            title="Could not load invoice"
+            title={invoiceError.title}
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>
-                {formatSalesReturnQueryError(
-                  invoiceQuery.error,
-                  'Unable to load the selected invoice.'
-                )}
-              </span>
+              <span>{invoiceError.message}</span>
               <div className="flex items-center gap-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    void invoiceQuery.refetch();
-                  }}
-                >
-                  Retry
-                </Button>
+                {invoiceError.isRetryable ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      void invoiceQuery.refetch();
+                    }}
+                  >
+                    Retry
+                  </Button>
+                ) : null}
                 <Button variant="ghost" onClick={onClearInvoice}>
                   Choose another invoice
                 </Button>
               </div>
             </div>
           </Alert>
-        ) : invoiceQuery.data.branch_id !== activeBranchId ? (
+        ) : !invoiceQuery.data ? null : invoiceQuery.data.branch_id !==
+          activeBranchId ? (
           <Alert
             variant="warning"
             title="Invoice belongs to a different branch"

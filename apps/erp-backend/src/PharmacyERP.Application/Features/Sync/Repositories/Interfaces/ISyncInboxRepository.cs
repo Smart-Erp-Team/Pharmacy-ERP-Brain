@@ -27,14 +27,44 @@ public interface ISyncInboxRepository
     Task<SyncInbox?> GetBySequenceAsync(Guid organizationId, Guid branchId, long branchSequence, CancellationToken ct = default);
 
     /// <summary>
-    /// Returns the head-of-line <see cref="SyncProcessingStatus.CONFLICT"/> inbox record blocking
+    /// Returns the head-of-line <see cref="SyncProcessingStatus.CONFLICT"/> or
+    /// <see cref="SyncProcessingStatus.FAILED"/> inbox record blocking
     /// <paramref name="expectedSequence"/> for a branch, if one exists (<c>AsNoTracking</c>).
     /// </summary>
     Task<SyncInbox?> GetHeadConflictAsync(Guid organizationId, Guid branchId, long expectedSequence, CancellationToken ct = default);
 
     /// <summary>
+    /// Returns the earliest active <see cref="SyncProcessingStatus.PARKED"/> inbox row in
+    /// <paramref name="branchId"/> that causally overlaps with <paramref name="dependencyKeys"/>
+    /// (or any parked row when <paramref name="isDependencyOpaque"/> is <see langword="true"/> or
+    /// any parked row itself has <see cref="SyncInbox.IsDependencyOpaque"/> = <see langword="true"/>).
+    /// When <paramref name="maxSequenceExclusive"/> is supplied, restricts matches to rows with
+    /// <c>BranchSequence &lt; maxSequenceExclusive</c>.
+    /// </summary>
+    Task<SyncInbox?> FindOverlappingParkedBlockerAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyCollection<string> dependencyKeys,
+        bool isDependencyOpaque,
+        long? maxSequenceExclusive = null,
+        CancellationToken ct = default)
+        => Task.FromResult<SyncInbox?>(null);
+
+    /// <summary>
+    /// Loads read-only <see cref="SyncInbox"/> records scoped strictly to
+    /// (<paramref name="organizationId"/>, <paramref name="branchId"/>) matching
+    /// <paramref name="operationIds"/> for <c>GET /api/v1/sync/operations/status</c>.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, SyncInbox>> GetByOperationIdsForBranchReadOnlyAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyCollection<Guid> operationIds,
+        CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyDictionary<Guid, SyncInbox>>(new Dictionary<Guid, SyncInbox>());
+
+    /// <summary>
     /// Returns a paged, read-only list of sync inbox operations filtered by status
-    /// (<see cref="SyncConflictStatusFilter.ALL"/> includes CONFLICT, DISCARDED, and FAILED)
+    /// (<see cref="SyncConflictStatusFilter.ALL"/> includes CONFLICT, DISCARDED, FAILED, and PARKED)
     /// and branch scope for Cloud conflict administration.
     /// </summary>
     Task<PagedResult<SyncInbox>> GetConflictsPagedAsync(

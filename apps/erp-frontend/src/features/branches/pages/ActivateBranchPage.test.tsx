@@ -107,8 +107,8 @@ describe('ActivateBranchPage', () => {
     ).toBeDefined();
     expect(screen.getByText('MEDCARE')).toBeDefined();
     expect(
-      screen.getByText('MED-DT · MedCare - Downtown Flagship')
-    ).toBeDefined();
+      screen.getAllByText('MED-DT — MedCare - Downtown Flagship').length
+    ).toBeGreaterThan(0);
     expect(screen.getByText('http://localhost:5001')).toBeDefined();
 
     await user.click(screen.getByText('Show technical sync summary'));
@@ -270,7 +270,7 @@ describe('ActivateBranchPage', () => {
       await screen.findByText('Branch Terminal already activated')
     ).toBeDefined();
     expect(
-      screen.getAllByText('MED-DT - MedCare - Downtown Flagship').length
+      screen.getAllByText('MED-DT — MedCare - Downtown Flagship').length
     ).toBeGreaterThan(0);
     expect(
       screen.getByText('Pending updates').nextElementSibling?.textContent
@@ -305,6 +305,42 @@ describe('ActivateBranchPage', () => {
     );
 
     expect(await screen.findByText('Login Screen')).toBeDefined();
+  });
+
+  it('keeps /activate-branch open for in-place re-authorization when enrolled with auth_failed=true', async () => {
+    setMockLocalNodeState({
+      is_enrolled: true,
+      branch_code: 'MED-DT',
+      branch_name: 'MedCare - Downtown Flagship',
+      pending_outbox_count: 4,
+      auth_failed: true,
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/activate-branch"
+          element={<ActivateBranchPage loginPath="/login" homePath="/" />}
+        />
+        <Route path="/login" element={<div>Login Screen</div>} />
+        <Route path="/" element={<div>Home Screen</div>} />
+      </Routes>,
+      { initialEntries: ['/activate-branch'] }
+    );
+
+    expect(
+      await screen.findByText('Terminal sync authorization expired')
+    ).toBeDefined();
+    expect(
+      screen.getByText(
+        /keeps all local sales, stock, and queued updates intact/i
+      )
+    ).toBeDefined();
+    expect(screen.getByText('http://localhost:5001')).toBeDefined();
+    expect(screen.queryByText('Login Screen')).toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'Sign in as Admin' })
+    ).toBeDefined();
   });
 
   it('keeps the success card visible after activation even while statusQuery refetches stale unenrolled data', async () => {
@@ -447,6 +483,62 @@ describe('ActivateBranchPage', () => {
     }
     expect(urlInput.value).toBe('http://localhost:5001');
   });
+
+  it('maps 409 CONFLICT for already-initialized terminal to non-retryable guidance', async () => {
+    const user = userEvent.setup();
+    setMockLocalNodeState({
+      is_enrolled: false,
+      last_bootstrap_at: null,
+      pending_outbox_count: 0,
+    });
+
+    server.use(
+      http.post('*/api/v1/local-node/activate', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'CONFLICT',
+              message:
+                'This BranchLocal terminal is already enrolled or initialized with local branch data. Use /local-node/reauthorize for the same branch or reset as Admin.',
+              details: [],
+              trace_id: 'trace-409-initialized',
+            },
+          },
+          { status: 409 }
+        )
+      )
+    );
+
+    renderWithProviders(
+      <ActivateBranchPage loginPath="/login" homePath="/" />,
+      {
+        initialEntries: [
+          {
+            pathname: '/activate-branch',
+            state: { allowEnrolledStatusView: true },
+          },
+        ],
+      }
+    );
+
+    await user.type(
+      await screen.findByLabelText('Device activation code'),
+      'enr_live_fresh_001'
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Activate & Start Sync' })
+    );
+
+    expect(
+      await screen.findByText('Terminal already initialized')
+    ).toBeDefined();
+    expect(
+      screen.getByText(
+        /already enrolled or initialized with local branch data/i
+      )
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
 });
 
 it('prevents switching runtime and duplicate submissions during full-history activation', async () => {
@@ -492,4 +584,28 @@ it('prevents switching runtime and duplicate submissions during full-history act
     release();
   }
   expect(await screen.findByRole('button', { name: 'Retry' })).toBeDefined();
+});
+
+it('hides Retry and shows Branch terminal required on runtime-mode 404 from /local-node/status (CSA-04)', async () => {
+  server.use(
+    http.get('*/api/v1/local-node/status', () =>
+      HttpResponse.json(
+        {
+          error: {
+            code: 'NOT_FOUND',
+            message:
+              'Local node status is only available on BranchLocal runtimes.',
+            details: [],
+            trace_id: 'trace-status-404',
+          },
+        },
+        { status: 404 }
+      )
+    )
+  );
+
+  renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+
+  expect(await screen.findByText('Branch terminal required')).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
 });

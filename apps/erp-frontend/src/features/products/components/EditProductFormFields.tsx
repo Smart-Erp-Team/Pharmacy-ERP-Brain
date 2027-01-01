@@ -34,28 +34,19 @@ export interface EditProductFormFieldsProps {
 }
 
 export function EditProductFormFields(props: EditProductFormFieldsProps) {
-  const {
-    currentCategoryId,
-    currentBaseUomCode,
-    productUoms,
-    categories,
-    disabled,
-    register,
-    control,
-    errors,
-    barcodeField,
-  } = props;
+  const { disabled, register, control, errors, barcodeField } = props;
   const categoryOptions = useMemo(
     () =>
-      buildProductCategoryOptions(categories, {
+      buildProductCategoryOptions(props.categories, {
         emptyLabel: 'Select a category',
-        currentCategoryId,
+        currentCategoryId: props.currentCategoryId,
       }),
-    [categories, currentCategoryId]
+    [props.categories, props.currentCategoryId]
   );
   const baseUomOptions = useMemo(
-    () => buildEligibleBaseUomOptions(productUoms, currentBaseUomCode),
-    [productUoms, currentBaseUomCode]
+    () =>
+      buildEligibleBaseUomOptions(props.productUoms, props.currentBaseUomCode),
+    [props.productUoms, props.currentBaseUomCode]
   );
   const isBaseUomLocked = baseUomOptions.length <= 1;
 
@@ -63,6 +54,8 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
+          required
+          data-autofocus
           label="SKU"
           placeholder="ANA-PCM-500-TAB"
           maxLength={40}
@@ -72,7 +65,8 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
           {...register('sku')}
         />
         <Select
-          label="Base UOM"
+          required
+          label="Base unit"
           options={baseUomOptions}
           hint={
             isBaseUomLocked
@@ -84,6 +78,7 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
           {...register('base_uom_code')}
         />
         <Select
+          required
           label="Category"
           options={categoryOptions}
           disabled={disabled}
@@ -109,6 +104,7 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
           <Input
             key={field.name}
             type={field.type}
+            required={'required' in field ? field.required : undefined}
             inputMode={'inputMode' in field ? field.inputMode : undefined}
             label={field.label}
             placeholder={field.placeholder}

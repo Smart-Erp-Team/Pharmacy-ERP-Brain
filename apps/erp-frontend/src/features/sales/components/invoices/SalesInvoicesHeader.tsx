@@ -15,7 +15,6 @@ export function SalesInvoicesHeader({
   void _runtime;
   return (
     <PageHeading
-      eyebrow="Sales & POS"
       title="Sales Invoices"
       description="Read-only register of issued POS invoices, cash payments, and refund totals."
       actions={

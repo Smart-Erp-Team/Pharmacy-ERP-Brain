@@ -68,7 +68,7 @@ public sealed class SyncConflictAdminService : ISyncConflictAdminService
         var validationErrors = SyncValidators.ValidateConflictListPagination(branchId, page, pageSize).ToList();
         if (!Enum.IsDefined(status))
         {
-            validationErrors.Add(new ApiErrorDetailDto("status", "Status must be one of CONFLICT, DISCARDED, FAILED, or ALL."));
+            validationErrors.Add(new ApiErrorDetailDto("status", "Status must be one of CONFLICT, DISCARDED, FAILED, PARKED, or ALL."));
         }
 
         if (validationErrors.Count > 0)
@@ -219,21 +219,25 @@ public sealed class SyncConflictAdminService : ISyncConflictAdminService
                 return Result<SyncDiscardOperationResponse>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
             }
 
-            if (inbox.ProcessingStatus != SyncProcessingStatus.CONFLICT)
+            var wasParked = inbox.ProcessingStatus == SyncProcessingStatus.PARKED;
+            if (inbox.ProcessingStatus is not (SyncProcessingStatus.CONFLICT or SyncProcessingStatus.FAILED or SyncProcessingStatus.PARKED))
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 return Result<SyncDiscardOperationResponse>.Failure(
                     ErrorCode.INVALID_STATE_TRANSITION,
-                    $"Sync operation '{operationId}' cannot be discarded because its processing status is '{inbox.ProcessingStatus}'; expected '{SyncProcessingStatus.CONFLICT}'.");
+                    $"Sync operation '{operationId}' cannot be discarded because its processing status is '{inbox.ProcessingStatus}'; expected CONFLICT, FAILED, or PARKED.");
             }
 
-            var expectedSequence = cursor.LastAppliedSequence + 1;
-            if (inbox.BranchSequence != expectedSequence)
+            if (!wasParked)
             {
-                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-                return Result<SyncDiscardOperationResponse>.Failure(
-                    ErrorCode.INVALID_STATE_TRANSITION,
-                    $"Sync operation '{operationId}' at branch sequence {inbox.BranchSequence} is not at the branch queue head (expected next contiguous sequence {expectedSequence}).");
+                var expectedSequence = cursor.LastAppliedSequence + 1;
+                if (inbox.BranchSequence != expectedSequence)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SyncDiscardOperationResponse>.Failure(
+                        ErrorCode.INVALID_STATE_TRANSITION,
+                        $"Sync operation '{operationId}' at branch sequence {inbox.BranchSequence} is not at the branch queue head (expected next contiguous sequence {expectedSequence}).");
+                }
             }
 
             var previousLastAppliedSequence = cursor.LastAppliedSequence;
@@ -250,8 +254,11 @@ public sealed class SyncConflictAdminService : ISyncConflictAdminService
             // Safely parse raw JSON payload even when corrupted so quarantine never fails to unblock the queue.
             var extractedSummary = SyncPayloadSummaryExtractor.Extract(inbox.Payload);
 
-            inbox.DiscardAfterConflict();
-            cursor.AdvanceAppliedSequence(inbox.BranchSequence);
+            inbox.DiscardForRecovery();
+            if (!wasParked)
+            {
+                cursor.AdvanceAppliedSequence(inbox.BranchSequence);
+            }
 
             var reconciliation = SyncConflictReconciliation.Create(
                 organizationId: organizationId,
@@ -306,6 +313,155 @@ public sealed class SyncConflictAdminService : ISyncConflictAdminService
                     NewLastAppliedSequence: cursor.LastAppliedSequence,
                     ReconciliationId: reconciliation.ReconciliationId,
                     ReconciliationStatus: reconciliation.ReconciliationStatus));
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    public async Task<Result<SyncParkOperationResponse>> ParkOperationAsync(
+        Guid operationId,
+        ParkSyncOperationRequest request,
+        CancellationToken ct = default)
+    {
+        var guardError = CheckSyncAdminAccess<SyncParkOperationResponse>(out var organizationId, out _);
+        if (guardError is not null)
+        {
+            return guardError;
+        }
+
+        var validationErrors = new List<ApiErrorDetailDto>();
+        if (operationId == Guid.Empty)
+        {
+            validationErrors.Add(new ApiErrorDetailDto("operation_id", "OperationId is required."));
+        }
+
+        validationErrors.AddRange(SyncValidators.ValidateParkRequest(request));
+        if (validationErrors.Count > 0)
+        {
+            return Result<SyncParkOperationResponse>.Failure(
+                ErrorCode.VALIDATION_ERROR,
+                ErrorMessages.ValidationError,
+                validationErrors);
+        }
+
+        var normalizedReason = request.Reason.Trim();
+        var now = _clock.UtcNow;
+
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            var targetBranchId = await _inboxRepository.GetBranchIdReadOnlyAsync(organizationId, operationId, ct);
+            if (!targetBranchId.HasValue)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return Result<SyncParkOperationResponse>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+            }
+
+            if (!_currentUser.CanAccessBranch(targetBranchId.Value))
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return Result<SyncParkOperationResponse>.Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
+            }
+
+            var cursor = await _cursorRepository.GetOrCreateForUpdateAsync(organizationId, targetBranchId.Value, ct);
+            var inbox = await _inboxRepository.GetByOperationIdAsync(organizationId, operationId, ct);
+            if (inbox is null)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return Result<SyncParkOperationResponse>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+            }
+
+            if (inbox.ProcessingStatus is not (SyncProcessingStatus.CONFLICT or SyncProcessingStatus.FAILED))
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return Result<SyncParkOperationResponse>.Failure(
+                    ErrorCode.INVALID_STATE_TRANSITION,
+                    $"Sync operation '{operationId}' cannot be parked because its processing status is '{inbox.ProcessingStatus}'; expected CONFLICT or FAILED.");
+            }
+
+            var expectedSequence = cursor.LastAppliedSequence + 1;
+            if (inbox.BranchSequence != expectedSequence)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return Result<SyncParkOperationResponse>.Failure(
+                    ErrorCode.INVALID_STATE_TRANSITION,
+                    $"Sync operation '{operationId}' at branch sequence {inbox.BranchSequence} is not at the branch queue head (expected next contiguous sequence {expectedSequence}).");
+            }
+
+            var footprint = SyncOperationParkCoordinator.ResolveFootprint(inbox);
+            if (footprint.IsDependencyOpaque && !request.AllowOpaquePark)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return Result<SyncParkOperationResponse>.Failure(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Operation payload dependencies are opaque and cannot be parked without explicit allow_opaque_park confirmation.",
+                    new[]
+                    {
+                        new ApiErrorDetailDto(
+                            "allow_opaque_park",
+                            "Set allow_opaque_park to true to explicitly park an opaque payload (subsequent operations will remain blocked until resolved).")
+                    });
+            }
+
+            var previousLastAppliedSequence = cursor.LastAppliedSequence;
+            var beforeAuditState = new
+            {
+                inbox.OperationId,
+                inbox.BranchId,
+                inbox.BranchSequence,
+                inbox.ProcessingStatus,
+                inbox.ResultCode,
+                LastAppliedSequence = previousLastAppliedSequence
+            };
+
+            // Manual park advances cursor by +1 and NEVER inserts into SYNC_CONFLICT_RECONCILIATION
+            // (reconciliation is reserved strictly for /discard).
+            inbox.ParkAfterConflict(now, autoParked: false, footprint.DependencyKeys, footprint.IsDependencyOpaque);
+            cursor.AdvanceAppliedSequence(inbox.BranchSequence);
+
+            await _auditLogger.LogAsync(
+                action: SyncOperationParkCoordinator.ManualParkedAuditAction,
+                entitySchema: "integration",
+                entityName: "SYNC_INBOX",
+                entityId: inbox.OperationId,
+                beforeData: beforeAuditState,
+                afterData: new
+                {
+                    inbox.OperationId,
+                    inbox.BranchId,
+                    inbox.BranchSequence,
+                    inbox.ProcessingStatus,
+                    inbox.ResultCode,
+                    inbox.ParkedAt,
+                    inbox.AutoParked,
+                    inbox.IsDependencyOpaque,
+                    DependencyKeysCount = inbox.DependencyKeys.Length,
+                    LastAppliedSequence = cursor.LastAppliedSequence,
+                    ConflictCode = "OPERATION_PARKED",
+                    Message = normalizedReason,
+                    Reason = normalizedReason
+                },
+                branchId: inbox.BranchId,
+                actorTypeOverride: null,
+                ct: ct);
+
+            await _unitOfWork.CommitTransactionAsync(ct);
+
+            return Result<SyncParkOperationResponse>.Success(
+                new SyncParkOperationResponse(
+                    OperationId: inbox.OperationId,
+                    BranchId: inbox.BranchId,
+                    BranchSequence: inbox.BranchSequence,
+                    ProcessingStatus: inbox.ProcessingStatus,
+                    ResultCode: inbox.ResultCode,
+                    NewLastAppliedSequence: cursor.LastAppliedSequence,
+                    ParkedAt: inbox.ParkedAt!.Value,
+                    AutoParked: inbox.AutoParked,
+                    IsDependencyOpaque: inbox.IsDependencyOpaque,
+                    DependencyKeys: inbox.DependencyKeys));
         }
         catch
         {

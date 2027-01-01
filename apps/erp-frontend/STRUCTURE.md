@@ -32,8 +32,10 @@ src/
 │
 ├── layouts/                       the application shell
 │   ├── AppShell.tsx               sidebar + topbar + <Outlet />
-│   ├── Sidebar.tsx                fixed dark navigation rail + user card
-│   ├── Topbar.tsx                 64px (`h-[64px]`) bar: current screen and workspace context
+│   ├── Sidebar.tsx                fixed dark navigation rail (`SidebarNavGroup` + `SidebarFooter`)
+│   ├── SidebarNavGroup.tsx        sidebar navigation group & active item renderer
+│   ├── SidebarFooter.tsx          sidebar bottom account card, Change password & Logout controls
+│   ├── Topbar.tsx                 56px (`h-14`) utility bar: calm section breadcrumb & workspace context
 │   ├── RouteTitle.tsx             route-driven document title sync
 │   ├── BranchContextControl.tsx   active-branch selector/badge in topbar
 │   ├── NodeRuntimeControl.tsx     active node badge, pending sync count, Sync Now, Terminal Settings, Cloud Retry Sync Conflict & node switcher
@@ -50,7 +52,7 @@ src/
 ├── features/                      one folder per domain module
 │   ├── landing/                   public Cloud landing page, step-by-step onboarding guide & real screenshot tour
 │   │   ├── data/landingContent.ts static landing copy, onboarding tracks, tour metadata & ES-imported `.webp` screenshots
-│   │   ├── components/            `LandingNavbar`, `LandingMobileNav`, `LandingSignInLink`, `LandingHeroSection`, `LandingArchitecturePreviewCard`, `LandingGettingStartedSection`, `LandingModuleShowcaseSection`, `LandingScreenshotLightbox`, `LandingCapabilitiesSection`, `LandingAiReadinessBanner`, `LandingArchitectureSection`, `LandingRuntimeComparisonGrid`, `LandingOnboardingModal`, `LandingFooter`
+│   │   ├── components/            `LandingNavbar`, `LandingMobileNav`, `LandingSignInLink`, `LandingHeroSection`, `LandingArchitecturePreviewCard`, `LandingGettingStartedSection`, `LandingModuleShowcaseSection`, `LandingScreenshotLightbox`, `LandingCapabilitiesSection`, `LandingAiReadinessBanner`, `LandingArchitectureSection`, `LandingRuntimeComparisonGrid`, `LandingClosingCtaBand`, `LandingOnboardingModal`, `LandingFooter`
 │   │   └── pages/LandingPage.tsx
 │   ├── auth/                      login, self-service change password, token refresh lifecycle, user context & branch selection
 │   │   ├── pages/LoginPage.tsx, ChangePasswordPage.tsx
@@ -60,15 +62,15 @@ src/
 │   │   └── api/authService.ts
 │   ├── dashboard/                 Phase 5: live workspace overview KPIs, stock-alert deep links & BranchLocal sync
 │   │   ├── api/dashboardApi.ts
-│   │   ├── hooks/                 `dashboardKeys.ts`, `useDashboardOverview.ts` (+ `useDashboardOverview.test.tsx`)
-│   │   ├── components/            `dashboardFormatters.ts`, `DashboardKpiTile.tsx`, `DashboardLoadingSkeleton.tsx`, `DashboardQuickActions.tsx`, `DashboardSalesSection.tsx`, `DashboardStockAlertsSection.tsx`, `DashboardOperationsSection.tsx`
+│   │   ├── hooks/                 `dashboardKeys.ts`, `useDashboardOverview.ts`, `useDashboardPageState.ts` (+ `useDashboardOverview.test.tsx`)
+│   │   ├── components/            `dashboardFormatters.ts`, `DashboardKpiTile.tsx`, `DashboardAlertsHeroCard.tsx`, `DashboardLoadingSkeleton.tsx`, `DashboardNeedsAttentionStrip.tsx`, `DashboardQuickActions.tsx`, `DashboardSalesSection.tsx`, `DashboardStockAlertsSection.tsx`, `DashboardOperationsSection.tsx`, `TrialQuickStartCard.tsx`
 │   │   └── pages/                 `DashboardPage.tsx` (+ `DashboardPage.test.tsx`)
 │   ├── branches/                  Stage 1 + Phase 2: branch directory, Cloud enrollment & BranchLocal activation
 │   │   ├── index.ts               public read-only barrel (`useBranchesQuery`, `useAllBranchesQuery`)
 │   │   ├── api/branchesApi.ts
-│   │   ├── hooks/                 `branchesKeys.ts`, `useBranches.ts`, `useBranchesPageState.ts`
+│   │   ├── hooks/                 `branchesKeys.ts`, `useBranches.ts`, `useBranchesPageState.ts`, `useBranchForm.ts`, `useActivateBranchState.ts`, `useActivateLocalNodeForm.ts`, `useReauthorizeLocalNodeForm.ts`
 │   │   ├── schemas/               `branchSchema.ts`, `branchErrorMapper.ts`, `activateLocalNodeSchema.ts`
-│   │   ├── components/            `BranchesFilterBar`, `BranchesTable`, `BranchesTableEmptyState`, `BranchTableRow`, `BranchFormFields`, `BranchFormModal`, `EnrollmentTokenDisplay`, `EnrollmentTokenModal`, `BranchEnrollmentForm`, `BranchEnrollmentSuccessView`, `ActivateSetupSteps`, `ActivateLocalNodeForm`, `ActivateLocalNodeSuccessCard`, `ActivateLocalNodeEnrolledCard`, `ActivateLocalNodeSwitcher`, `ActivateLocalNodeCloudPrompt`, `ActivateLocalNodeStatusFallback`
+│   │   ├── components/            `BranchesFilterBar`, `BranchesTable`, `BranchesTableSkeleton`, `BranchesTableEmptyState`, `BranchTableRow`, `BranchFormFields`, `BranchFormModal`, `EnrollmentTokenDisplay`, `EnrollmentTokenModal`, `BranchEnrollmentForm`, `BranchEnrollmentSuccessView`, `ActivateSetupSteps`, `ActivateLocalNodeForm`, `ActivateLocalNodeSuccessCard`, `ActivateLocalNodeEnrolledCard`, `ActivateLocalNodeReauthorizeCard`, `ActivateLocalNodeReauthorizeSummary`, `ActivateLocalNodeSwitcher`, `ActivateLocalNodeCloudPrompt`, `ActivateLocalNodeStatusFallback`
 │   │   ├── pages/BranchesPage.tsx
 │   │   ├── pages/BranchEnrollmentPage.tsx
 │   │   └── pages/ActivateBranchPage.tsx
@@ -77,13 +79,13 @@ src/
 │   │   ├── api/employeesApi.ts
 │   │   ├── hooks/                 `employeesKeys.ts`, `useEmployees.ts`, `useEmployeeForm.ts`, `useEmployeesPageState.ts`
 │   │   ├── schemas/               `employeeSchema.ts`, `employeeErrorMapper.ts`
-│   │   ├── components/            `EmployeesFilterBar`, `EmployeesTable`, `EmployeesTableEmptyState`, `EmployeeTableRow`, `EmployeeFormFields`, `EmployeeFormStatusSection`, `EmployeeFormModal`, `EmployeeDeactivateConfirmModal`
+│   │   ├── components/            `EmployeesFilterBar`, `EmployeesTable`, `EmployeesTableSkeleton`, `EmployeesTableEmptyState`, `EmployeeTableRow`, `EmployeeRowActionsCell`, `EmployeesPageModals`, `EmployeeFormFields`, `EmployeeFormStatusSection`, `EmployeeFormModal`, `EmployeeDeactivateConfirmModal`
 │   │   └── pages/EmployeesPage.tsx
 │   ├── users/                     Stage 1: user accounts, roles, branch scope, unified Team & Branches + 2-step staff wizard
 │   │   ├── api/usersApi.ts
-│   │   ├── hooks/                 `usersKeys.ts`, `useUsers.ts`, `useUsersPageState.ts`, `userEditHelpers.ts`, `useAddStaffWizard.ts`
+│   │   ├── hooks/                 `usersKeys.ts`, `useUsers.ts`, `useUsersPageState.ts`, `userEditHelpers.ts`, `useAddStaffWizard.ts`, `useAddStaffProfileStep.ts`, `useCreateUserForm.ts`, `useEditUserForm.ts`
 │   │   ├── schemas/               `userSchema.ts`, `userErrorMapper.ts`, `staffWizardSchema.ts`
-│   │   ├── components/            `UsersFilterBar`, `UsersTable`, `UsersTableEmptyState`, `UserTableRow`, `BranchAccessSelector`, `UserFormFields`, `UserDirectoryAlerts`, `UserFormModalShell`, `CreateUserIdentityFields`, `CreateUserFormModal`, `EditUserIdentityFields`, `EditUserStatusField`, `EditUserFormFields`, `EditUserFormModal`, `UserFormModal`, `ResetPasswordModal`, `RevokeSessionsModal`, `AddStaffWizardModal`, `AddStaffProfileStep`, `AddStaffAddressSection`, `AddStaffLoginStep`, `AddStaffPasswordField`
+│   │   ├── components/            `UsersFilterBar`, `UsersTable`, `UsersTableSkeleton`, `UsersTableEmptyState`, `UsersPageFooter`, `UserTableRow`, `BranchAccessSelector`, `UserFormFields`, `UserDirectoryAlerts`, `UserFormModalShell`, `CreateUserIdentityFields`, `CreateUserFormModal`, `EditUserIdentityFields`, `EditUserStatusField`, `EditUserFormFields`, `EditUserFormModal`, `UserFormModal`, `ResetPasswordModal`, `RevokeSessionsModal`, `AddStaffWizardModal`, `AddStaffStepIndicator`, `AddStaffProfileStep`, `AddStaffAddressSection`, `AddStaffLoginStep`, `AddStaffScopeFields`, `AddStaffPasswordField`
 │   │   └── pages/                 `UsersPage.tsx`, `TeamAndBranchesPage.tsx`
 │   ├── audit/                     Cloud-only Audit & Settings power room
 │   │   ├── components/            `SyncAuditTabPanel.tsx`
@@ -92,42 +94,40 @@ src/
 │   │   └── pages/ForbiddenPage.tsx, NotFoundPage.tsx, RouteErrorPage.tsx, StageStatusPage.tsx
 │   ├── sales/                     Stage 2: POS cashier checkout, invoices, sales returns & refunds
 │   │   ├── api/                   `salesOrdersApi.ts`, `salesInvoicesApi.ts`, `salesReturnsApi.ts`
-│   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`, `useSalesInvoicesFilters.ts`, `useSalesReturnsHistoryFilters.ts`, `useSalesReturnsHistoryList.ts`, `useSalesReturnSubmission.ts`, `usePosCartSubmit.ts`, `usePosStagingQueue.ts`, `usePosBarcodeLookup.ts`, `useCatalogPickerController.ts`, `useSalesBranches.ts`, `useSalesBusinessDate.ts`
+│   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`, `useSalesInvoicesFilters.ts`, `useSalesReturnsHistoryFilters.ts`, `useSalesReturnsHistoryList.ts`, `useSalesReturnSubmission.ts`, `usePosCartSubmit.ts`, `usePosStagingQueue.ts`, `usePosBarcodeLookup.ts`, `useCatalogPickerController.ts`, `useSalesBranches.ts`, `useSalesBusinessDate.ts`, `useCashCheckoutForm.ts`, `useCreateSalesReturnController.ts`, `useOrdersHistoryPanel.ts`, `usePosKeyShortcut.ts`, `useQuickPosWorkspace.ts`, `useSalesHubNavigation.ts`, `useSalesInvoiceDetail.ts`, `useSalesOrderDetail.ts`, `useSettleRefundModal.ts`
 │   │   ├── schemas/               `salesOrderSchema.ts`, `salesOrderErrorMapper.ts`, `salesReturnSchema.ts`, `salesReturnErrorMapper.ts`, `settleRefundSchema.ts`, `checkoutSchema.ts`, `checkoutErrorMapper.ts`
 │   │   ├── components/
-│   │   │   ├── SalesPrintButton.tsx
-│   │   │   ├── orders/            `CatalogProductPicker.tsx`, `PosStagingQueue.tsx` (+ `PosStagingQueue.test.tsx`), `PosStagingQueueRow.tsx`, `PosStagingRowStockStatus.tsx`, `CatalogPickerCard.tsx`, `CatalogProductList.tsx`, `PosCartPanel.tsx`, `PosCartFormCard.tsx`, `PosCartLinesTable.tsx`, `PosCartLineRow.tsx`, `PosCartSummaryFooter.tsx`, `OrderLinesEditor.tsx`, `OrdersHistoryPanel.tsx`, `CancelOrderModal.tsx`, detail/state cards
-│   │   │   ├── invoices/          `salesDatePresets.ts`, `SalesDatePresetBar.tsx`, `SalesInvoicesSummaryBar.tsx`, `InvoicesFilterBar.tsx`, `SalesInvoicesHeader.tsx`, `SalesInvoicesTable.tsx`, `SalesInvoiceTableRow.tsx`, `invoiceFilters.ts`, `invoiceFormatters.ts`, detail cards
-│   │   │   ├── returns/           `CreateSalesReturnForm.tsx` (+ `CreateSalesReturnForm.test.tsx`), `CreateSalesReturnSection.tsx`, `ReturnEstimatedRefundBar.tsx`, `ReturnFormMetadataFields.tsx`, `EligibleApproverSelect.tsx`, `ApproverComboboxField.tsx`, `ApproverOptionsList.tsx`, `ReturnInvoicePicker.tsx`, `ReturnInvoicePickerTable.tsx`, `ReturnInvoicePickerRow.tsx`, `SalesReturnLinesFieldList.tsx`, `SalesReturnLineRow.tsx`, `ReturnLineControlsGrid.tsx`, `SalesReturnsSummaryBar.tsx`, `SettleRefundModal.tsx` (+ `SettleRefundModal.test.tsx`), `SalesReturnsFilterBar.tsx`, `SalesReturnsHistoryCard.tsx`, `SalesReturnsTable.tsx`, `SalesReturnTableRow.tsx`, `SalesReturnHeaderCard.tsx`, `SalesReturnRefundsCard.tsx`, `SalesReturnLinesTable.tsx`, `SalesReturnStockMovementsCard.tsx`, `PendingSalesReturn.tsx`, `ReturnInvoiceContextBar.tsx`, `returnDisplay.ts`
-│   │   │   └── checkout/          `CashCheckoutModal.tsx`, `CheckoutChangePreviewBox.tsx`, `CheckoutFormBody.tsx`, `CheckoutNoteFields.tsx`, `CheckoutModalFooter.tsx`, `CheckoutPendingAttemptBanner.tsx`, `CheckoutReceiptView.tsx`, `CheckoutTotalsSummary.tsx`, `OrderCheckoutSection.tsx`, `OrderCheckoutWorkspace.tsx`, `OrderOutOfStockAlert.tsx`
-│   │   └── pages/                 `SalesOrdersPage.tsx`, `SalesOrderDetailPage.tsx`, `SalesInvoicesPage.tsx`, `SalesInvoiceDetailPage.tsx`, `SalesReturnsPage.tsx`, `SalesReturnDetailPage.tsx`
+│   │   │   ├── SalesPrintButton.tsx, `PosKeyHint.tsx`, `SalesDateRangeInputs.tsx`, `ThermalReceiptBarcode.tsx`, `ThermalReceiptLayout.tsx`, `thermalReceiptBuilders.ts`
+│   │   │   ├── orders/            `CatalogProductPicker.tsx`, `PosStagingQueue.tsx` (+ `PosStagingQueue.test.tsx`), `PosStagingQueueRow.tsx`, `PosStagingRowStockStatus.tsx`, `CatalogPickerCard.tsx`, `CatalogProductList.tsx`, `PosCartPanel.tsx`, `PosCartFormCard.tsx`, `PosCartLinesTable.tsx`, `PosCartLineRow.tsx`, `PosCartSummaryFooter.tsx`, `posCartTotals.ts`, `QuickPosWorkspace.tsx`, `QuickPosCatalogPane.tsx`, `QuickPosCartPane.tsx`, `QuickPosTotalsBox.tsx`, `OrderLinesEditor.tsx`, `OrdersHistoryPanel.tsx`, `SalesHubHeldTab.tsx`, `SalesHubHeldTable.tsx`, `CancelOrderModal.tsx`, detail/state cards
+│   │   │   ├── invoices/          `salesDatePresets.ts`, `SalesDatePresetBar.tsx`, `SalesInvoicesSummaryBar.tsx`, `InvoicesFilterBar.tsx`, `SalesInvoicesHeader.tsx`, `SalesHubCompletedTab.tsx`, `SalesInvoicesTable.tsx`, `SalesInvoicesTableHeader.tsx`, `salesInvoiceColumns.ts`, `SalesInvoiceTableRow.tsx`, `invoiceFilters.ts`, `invoiceFormatters.ts`, detail cards
+│   │   │   ├── returns/           `CreateSalesReturnForm.tsx` (+ `CreateSalesReturnForm.test.tsx`), `CreateSalesReturnSection.tsx`, `ReturnEstimatedRefundBar.tsx`, `ReturnFormMetadataFields.tsx`, `EligibleApproverSelect.tsx`, `ApproverComboboxField.tsx`, `ApproverOptionsList.tsx`, `ReturnInvoicePicker.tsx`, `ReturnInvoicePickerEmpty.tsx`, `ReturnInvoicePickerTable.tsx`, `ReturnInvoicePickerRow.tsx`, `SalesReturnLinesFieldList.tsx`, `SalesReturnLineRow.tsx`, `ReturnLineControlsGrid.tsx`, `SalesReturnsSummaryBar.tsx`, `SettleRefundModal.tsx` (+ `SettleRefundModal.test.tsx`), `SalesReturnsFilterBar.tsx`, `SalesReturnsHistoryCard.tsx`, `SalesReturnsTable.tsx`, `SalesReturnTableRow.tsx`, `SalesReturnHeaderCard.tsx`, `SalesReturnRefundsCard.tsx`, `SalesReturnLinesTable.tsx`, `SalesReturnStockMovementsCard.tsx`, `PendingSalesReturn.tsx`, `ReturnInvoiceContextBar.tsx`, `returnDisplay.ts`
+│   │   │   └── checkout/          `CashCheckoutModal.tsx`, `QuickCashButtons.tsx`, `CheckoutChangePreviewBox.tsx`, `CheckoutFormBody.tsx`, `CheckoutNoteFields.tsx`, `CheckoutModalFooter.tsx`, `CheckoutPendingAttemptBanner.tsx`, `CheckoutReceiptView.tsx`, `CheckoutTotalsSummary.tsx`, `OrderCheckoutSection.tsx`, `OrderCheckoutWorkspace.tsx`, `OrderOutOfStockAlert.tsx`
+│   │   └── pages/                 `SalesHubPage.tsx`, `SalesOrdersPage.tsx`, `SalesOrderDetailPage.tsx`, `SalesInvoicesPage.tsx`, `SalesInvoiceDetailPage.tsx`, `SalesReturnsPage.tsx`, `SalesReturnDetailPage.tsx`
 │   ├── purchasing/                (planned) Stage 3: suppliers, purchase orders, one-step receiving, payments & vendor returns
 │   ├── products/                  Stage 1 + Phase 6: catalog, categories, pricing, GS1 barcode resolution, UOMs, reorder rules
 │   │   ├── index.ts               public read-only barrel (`useProductCategoriesQuery`, `useAllProductCategoriesQuery`, `useProductsQuery`, `useAllProductsQuery`, `useProductQuery`, `useProductUomsQuery`, `useReorderRuleQuery`, `useResolveBarcodeQuery`, `useResolveBarcodeLookup`)
 │   │   ├── api/catalogApi.ts
 │   │   ├── hooks/                 `productsKeys.ts`, `useCatalogQueries.ts`, `useCatalogMutations.ts`, `useCategoryForm.ts`, `useProductForms.ts`, `useProductBarcodeField.ts`, `useProductsPageState.ts`, `useProductUomsTab.ts`, `useProductUomForm.ts`, `useReorderRuleForm.ts`
 │   │   ├── schemas/               `catalogDecimalUtils.ts`, `categorySchema.ts`, `productSchema.ts`, `uomReorderSchema.ts`, `catalogErrorMapper.ts`
-│   │   ├── components/            `ProductsCatalogView`, `ProductsFilterBar`, `ProductsTable`, `ProductsTableEmptyState`, `ProductTableRow`, `CategoryTreePanel`, `CategoryTreeNode`, `CategoryFormModal`, `CreateProductModal`, `CreateProductFormFields`, `ProductBarcodeField`, `ProductBaseUomFields`, `ProductSubUnitsFields`, `EditProductModal`, `EditProductFormFields`, `ProductDetailsView`, `ProductDetailsHeader`, `ProductInfoTab`, `ProductUomsTab`, `ProductUomTableRow`, `ProductUomFormModal`, `ProductUomFormBody`, `ProductUomFormFields`, `BranchReorderTab`, `BranchStockSummaryPill`, `ReorderRuleForm`, `ProductForecastTab`
+│   │   ├── components/            `ProductsCatalogView`, `ProductsFilterBar`, `ProductsTable`, `ProductsTableEmptyState`, `ProductTableRow`, `CategoryTreePanel`, `CategoryTreeListSection`, `CategoryTreeNode`, `CategoryFormModal`, `CreateProductModal`, `CreateProductFormFields`, `ProductBarcodeField`, `ProductBaseUomFields`, `ProductSubUnitsFields`, `EditProductModal`, `EditProductFormFields`, `ProductDetailsView`, `ProductDetailsHeader`, `ProductInfoTab`, `productInfoSections`, `ProductUomsTab`, `ProductUomTableRow`, `ProductUomFormModal`, `ProductUomFormBody`, `ProductUomFormFields`, `BranchReorderTab`, `BranchStockSummaryPill`, `ReorderRuleForm`, `ProductForecastTab`
 │   │   └── pages/ProductsPage.tsx
 │   ├── inventory/                 Stage 1 + Phase 6: inventory ledger, batch tracking (FEFO), balances, locations, GS1 barcode adjustments
 │   │   ├── api/inventoryApi.ts
-│   │   ├── hooks/                 `inventoryKeys.ts`, `useInventoryQueries.ts`, `useInventoryMutations.ts`, `useInventoryBranchState.ts`, `useInventoryBranchSelector.ts`, `useStockOverviewData.ts`, `useStockBalancesState.ts`, `useBatchAuditState.ts`, `useStorageLocationsState.ts`, `useAdjustmentForm.ts`, `useAdjustmentExistingLots.ts`, `adjustmentLotHelpers.ts`, `useLedgerHistoryState.ts`
+│   │   ├── hooks/                 `inventoryKeys.ts`, `useInventoryQueries.ts`, `useInventoryMutations.ts`, `useInventoryBranchState.ts`, `useInventoryBranchSelector.ts`, `useStockOverviewData.ts`, `useStockBalancesState.ts`, `useBatchAuditState.ts`, `useStorageLocationsState.ts`, `useAdjustmentForm.ts`, `useAdjustmentLineState.ts`, `useAdjustmentExistingLots.ts`, `adjustmentLotHelpers.ts`, `useLedgerHistoryState.ts`
 │   │   ├── schemas/               `inventoryLocationSchema.ts`, `inventoryAdjustmentSchema.ts`, `inventoryErrorMapper.ts`
-│   │   ├── components/            `InventoryBranchBar`, `InventoryBranchWorkspace`, `InventoryTabLoadingState`, `StockOverviewTab`, `StockOverviewKpiCards`, `StockBalancesTab`, `StockBalancesFilterBar`, `StockBalanceProductRow`, `StockBalanceBatchTable`, `StockBalanceBranchTotals`, `BatchAuditTab`, `BatchAuditFilterBar`, `BatchAuditTableRow`, `StorageLocationsTab`, `LocationTableRow`, `LocationFormFields`, `LocationFormModal`, `StockAdjustmentsTab`, `CloudAdjustmentsBanner`, `AdjustmentBarcodeScanBar`, `AdjustmentFormHeader`, `AdjustmentReasonField`, `AdjustmentLineRow`, `AdjustmentLineFieldGrid`, `AdjustmentExistingLotPicker`, `LedgerHistoryTab`, `LedgerTxnTableRow`, `LedgerTxnDetailModal`
+│   │   ├── components/            `InventoryBranchBar`, `InventoryBranchWorkspace`, `InventoryTabLoadingState`, `StockOverviewTab`, `StockOverviewKpiCards`, `StockOverviewMetaStrips`, `StockAlertSummaryBar`, `StockBalancesTab`, `StockBalancesFilterBar`, `StockBalanceProductRow`, `StockBalanceBatchTable`, `StockBalanceBranchTotals`, `BatchAuditTab`, `BatchAuditFilterBar`, `BatchAuditTableSection`, `BatchAuditTableRow`, `StorageLocationsTab`, `StorageLocationsTableSection`, `LocationTableRow`, `LocationFormFields`, `LocationFormModal`, `StockAdjustmentsTab`, `AdjustmentTaskSelector`, `AdjustmentTaskSubControls`, `AdjustmentLinesSection`, `CloudAdjustmentsBanner`, `AdjustmentBarcodeScanBar`, `AdjustmentFormHeader`, `AdjustmentReasonField`, `AdjustmentLineRow`, `AdjustmentLineFieldGrid`, `AdjustmentExistingLotPicker`, `LedgerHistoryTab`, `LedgerHistoryFilterBar`, `LedgerHistoryTableSection`, `LedgerTxnTableRow`, `LedgerTxnDetailModal`, `LedgerTxnMetaSummary`
 │   │   └── pages/InventoryPage.tsx
-│   └── ai/                        (planned) pages: insights, assistant, approvals (Brain service)
-│       └── <each feature contains only the subfolders it requires>
-│           ├── pages/
-│           ├── components/
-│           ├── hooks/             TanStack Query hooks and query keys
-│           ├── api/               one API file per feature
-│           └── schemas/           Zod validation schemas
+│   └── ai/                        Cloud-only Brain AI UI components & `/ai` hub (alerts, approvals, forecasts, job health — imports only from `components`, `hooks`, `lib`, `stores`, `types`, and `features/branches`)
+│       ├── index.ts               public barrel (`ReorderProposalModal`, `DashboardAiInsightsSection`, `AiInsightRowCard`, `AiStockRiskStrip`, `AiAuditTabPanel`)
+│       ├── hooks/                 `useAiAuditTab.ts`, `useAiInsightsPage.ts`, `useAiForecastExplorer.ts`, `useDashboardAiInsights.ts`, `useReorderProposalModal.ts`
+│       ├── components/            `ReorderProposalModal.tsx`, `ProposalDiffTable.tsx`, `proposalDiffHelpers.ts`, `ProposalOutcomeBanner.tsx`, `AiInsightRowCard.tsx`, `DashboardAiHeader.tsx`, `DashboardAiInsightsSection.tsx`, `AiStockRiskStrip.tsx`, `AiAuditTabPanel.tsx`, `AiSummaryMetricsStrip.tsx`, `AiPageStatusBadges.tsx`, `AiListToolbar.tsx`, `AiBranchSelect.tsx`, `AiProposalsReviewPanel.tsx`, `AiInsightsListPanel.tsx`, `AiDemandForecastExplorer.tsx`, `AiForecastMedicinePicker.tsx`, `AiSystemHealthCard.tsx`
+│       └── pages/                 `AiInsightsPage.tsx`
 │
 ├── components/                    shared across features
-│   ├── ui/                        design system primitives (DESIGN.md): Button, `buttonStyles.ts`, Input, Textarea,
-│   │                              Select, Toggle, Card, Badge, Alert, ErrorAlert, Table, Tabs, Modal, `modalFocus.ts`, Pagination,
-│   │                              PageHeading, EmptyState, Skeleton, UpdatingSurface, AddressFields, ClearFiltersButton, CopyButton, ForgeErpLogo, ToastHost, AppErrorBoundary
-│   └── ai/                        live: `InsightCard.tsx`, `ForecastChart.tsx`, `ForecastChartCanvas.tsx`, `ForecastChartHeader.tsx`, `ForecastChartLegend.tsx`, `ForecastChartTooltip.tsx`, `forecastChartUtils.ts` (planned: AssistantChatPanel, ApprovalModal)
+│   ├── ui/                        design system primitives (DESIGN.md): Button, `buttonStyles.ts`, Input, `InputTrailingControls.tsx`, Textarea,
+│   │                              Select, Toggle, Card, Badge, Alert, ErrorAlert, Table, `TableToolbar.tsx`, `TableCardFooter.tsx`, Tabs, Modal, `modalFocus.ts`, Pagination,
+│   │                              PageHeading, EmptyState, Skeleton, StatusFilterControl, StatusConfirmModal, UpdatingSurface, AddressFields, ClearFiltersButton, CopyButton, ForgeErpLogo, ToastHost, AppErrorBoundary
+│   └── ai/                        live: `InsightCard.tsx`, `ForecastChart.tsx`, `ForecastChartCanvas.tsx`, `ForecastChartHeader.tsx`, `ForecastChartLegend.tsx`, `ForecastChartTooltip.tsx`, `forecastChartTheme.ts`, `forecastChartUtils.ts`, `ForecastQualityNotice.tsx` (planned: AssistantChatPanel, ApprovalModal)
 │
 ├── lib/
 │   ├── barcode/
@@ -136,9 +136,17 @@ src/
 │   ├── dateUtils.ts                        local/UTC calendar date helpers & cached `formatUtcTimestamp`
 │   ├── formatCurrencyAmount.ts             cached currency, numeric, quantity & `formatBranchLabel` formatters
 │   ├── formatters/
-│   │   └── enumLabels.ts                   humanized enum/reason labels (`getEnumLabelMeta`, `humanizeEnumCode`) & unified payment/refund badge variants
+│   │   ├── enumLabels.ts                   humanized enum/reason labels (`getEnumLabelMeta`, `humanizeEnumCode`) & unified payment/refund badge variants
+│   │   ├── brainLabels.ts                  plain-language Brain severity, insight, quality flag, proposal status, job, and relative expiry formatters
+│   │   └── reorderUnitMath.ts              shared pure `formatReorderEquivalent` base-to-pack formatter (re-exported by `features/products/schemas/productUnitMath.ts`)
 │   ├── api/
-│   │   ├── client.ts                        the single Axios instance, interceptors, `toInvalidResponseError` & `normalizeContractResponse`
+│   │   ├── client.ts                        the single ERP Axios instance, interceptors, `toInvalidResponseError`, `normalizeContractResponse`, and shared Cloud refresh exports
+│   │   ├── brainSchemas.ts                  strict Zod v4 schemas & inferred types for all 9 live Brain endpoints
+│   │   ├── brainClient.ts                   dedicated Cloud-only Brain Axios instance (`/brain/api/v1/brain`), BranchLocal guard, HTML guard, sanitized `BrainClientError`
+│   │   ├── brainErrorFormatting.ts          standalone Brain error & `ActionResult` plain-language formatter (`supportRef` on 5xx only)
+│   │   ├── brainApi.ts                      pure typed functions for all 9 live Brain endpoints
+│   │   ├── catalogLookup.ts                 read-only ERP product & reorder-rule lookup hooks sharing `['products', ...]` cache keys (keeps `features/ai` acyclic)
+│   │   ├── useBrain.ts                      quadruple-locked Cloud-only Brain TanStack Query/Mutation hooks & `useBrainAccess`
 │   │   ├── errorFormatting.ts               API message formatting and HTTP 5xx support references
 │   │   ├── idempotency.ts                   the Idempotency-Key generator, attempt-key tracking, and mutation rules
 │   │   ├── normalizers.ts                   runtime contract normalizers (auth, common, errors) and enum predicates (never imports `client.ts`)
@@ -154,6 +162,7 @@ src/
 │   │   ├── useLocalNode.ts                  Phase 2 BranchLocal & Cloud sync retry TanStack Query hooks & `localNodeKeys`
 │   │   ├── posSessionStorage.ts             dedicated `sessionStorage` module owning non-token POS cart & owner-scoped pending `Idempotency-Key` attempts; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`
 │   │   └── pagination.ts                    PagedResult<T> page/page_size validator and page-draining helper
+│   ├── brainCache.ts              shared Brain query key factory (`brainKeys`), `BRAIN_CACHE_ROOT`, `PRODUCTS_REORDER_RULES_KEY`, and `invalidateAfterProposalDecision`
 │   ├── dashboardCache.ts          shared dashboard overview cache-invalidation keys/helper imported by `dashboard` and `sales`
 │   ├── inventoryCache.ts          shared inventory/batch/barcode cache keys & `invalidateInventoryMutationQueries` (Stage 2 + Stage 3 ready)
 │   ├── uomSelection.ts            Phase 6 smart default sellable/stock UOM selection helpers (`pickDefaultSellableUom`, `pickDefaultStockUom`, + `uomSelection.test.ts`)
@@ -169,6 +178,7 @@ src/
 │
 ├── test/                          shared tests + Phase 0 fixture conformance
 │   ├── contract-fixtures.test.ts  Phase 0 fixture conformance test (tests @contracts/fixtures)
+│   ├── brain-contract-fixtures.test.ts  Live Brain contract fixture conformance test (tests @contracts/ai-output/fixtures)
 │   ├── authService.test.ts, authStore.test.ts
 │   ├── routingGuards.test.tsx, runtimeGate.test.tsx, scopeGate.test.tsx, appRouter.test.tsx
 │   ├── permissions.test.ts, idempotency.test.ts, queryClient.test.ts, apiClientRefresh.test.ts
@@ -176,6 +186,7 @@ src/
 │
 ├── mocks/                         MSW for dev and tests
 │   ├── handlers.ts                the shared mock handlers
+│   ├── brainHandlers.ts           Live Brain MSW request handlers for all 9 `/brain/api/v1/brain/*` endpoints + `resetMockBrainState`
 │   ├── branchHandlers.ts          Stage 1 mock handlers for branches & enrollment
 │   ├── employeeHandlers.ts        Stage 1 mock handlers for employees
 │   ├── userHandlers.ts            Stage 1 mock handlers for user accounts & security actions
@@ -328,18 +339,19 @@ A feature may import from another feature ONLY through that feature's public bar
 
 | Importing feature | May import from |
 | ----------------- | --------------- |
-| `dashboard`       | `branches`      |
-| `employees`       | `branches`      |
-| `users`           | `employees`     |
-| `users`           | `branches`      |
-| `audit`           | `branches`, `inventory`, `layouts` (`SyncAdminPanel`, `useSyncAdminState`) — page-level Cloud power-room composition |
-| `products`        | `branches`      |
-| `inventory`       | `branches`      |
-| `inventory`       | `products`      |
-| `inventory`       | `employees`     |
-| `sales`           | `products`      |
-| `sales`           | `branches`      |
-| `purchasing`      | `products`      |
+| `dashboard`       | `branches`, `ai`                                                                                                      |
+| `employees`       | `branches`                                                                                                            |
+| `users`           | `employees`                                                                                                           |
+| `users`           | `branches`                                                                                                            |
+| `audit`           | `branches`, `inventory`, `ai`, `layouts` (`SyncAdminPanel`, `useSyncAdminState`) — page-level Cloud power-room composition |
+| `products`        | `branches`, `ai`                                                                                                      |
+| `inventory`       | `branches`, `ai`                                                                                                      |
+| `inventory`       | `products`                                                                                                            |
+| `inventory`       | `employees`                                                                                                           |
+| `ai`              | `branches`                                                                                                            |
+| `sales`           | `products`                                                                                                            |
+| `sales`           | `branches`                                                                                                            |
+| `purchasing`      | `products`                                                                                                            |
 
 Any other pair needs the developer's approval and a new row in this table.
 
@@ -369,4 +381,4 @@ If two features need the same piece and it is not covered by the exception, do n
    - Administrative, catalog, purchasing, and reporting views operate against the central **Cloud ERP API**.
 
 3. **External Brain / AI Client:**
-   - As recorded in §13 of the Blueprint, Brain endpoints (`/api/v1/brain/*`) are separate from the core Pharmacy ERP backend. The ERP frontend interacts with the core ERP API via `lib/api/client.ts`. A dedicated Brain client configuration will be introduced when Brain endpoints are provisioned.
+   - As recorded in §13 of the Blueprint, Brain endpoints (`/brain/api/v1/brain/*`) are separate from the core Pharmacy ERP backend. The ERP frontend interacts with the core ERP API via `lib/api/client.ts` and with the Cloud-only Brain service via `lib/api/brainClient.ts` (`brainClient → client` strictly one-way for shared Cloud token refresh).

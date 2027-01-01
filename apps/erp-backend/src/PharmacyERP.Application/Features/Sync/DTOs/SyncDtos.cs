@@ -691,3 +691,55 @@ public sealed record SyncConflictReconciliationDto(
 public sealed record ResolveSyncReconciliationRequest(
     SyncReconciliationStatus Status,
     string Note);
+
+/// <summary>
+/// Response returned by <c>POST /api/v1/sync/credential/refresh</c> after atomically rotating
+/// an enrolled branch's runtime sync credential with a bounded previous-credential grace period.
+/// </summary>
+public sealed record RefreshBranchCredentialResponse(
+    Guid OrganizationId,
+    Guid BranchId,
+    string RuntimeCredential,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset CredentialExpiresAt);
+
+/// <summary>
+/// Operator request to manually park a head-of-line <c>CONFLICT</c> or <c>FAILED</c> sync inbox
+/// operation (<c>POST /api/v1/sync/operations/{operationId}/park</c>) so disjoint subsequent
+/// operations can bypass head-of-line blocking while preserving immutable <c>branch_sequence</c>
+/// and <c>result_code</c>.
+/// </summary>
+public sealed record ParkSyncOperationRequest(
+    string Reason,
+    bool AllowOpaquePark = false);
+
+/// <summary>
+/// Result returned after parking a head-of-line sync operation and advancing the branch cursor by +1.
+/// </summary>
+public sealed record SyncParkOperationResponse(
+    Guid OperationId,
+    Guid BranchId,
+    long BranchSequence,
+    SyncProcessingStatus ProcessingStatus,
+    SyncResultCode? ResultCode,
+    long NewLastAppliedSequence,
+    DateTimeOffset ParkedAt,
+    bool AutoParked,
+    bool IsDependencyOpaque,
+    IReadOnlyList<string> DependencyKeys);
+
+/// <summary>
+/// Per-operation authoritative Cloud status returned by <c>GET /api/v1/sync/operations/status</c>.
+/// </summary>
+public sealed record SyncOperationStatusItemDto(
+    Guid OperationId,
+    long? BranchSequence,
+    SyncOperationStatusLookupOutcome Status);
+
+/// <summary>
+/// Batch status reconciliation response returned by <c>GET /api/v1/sync/operations/status</c>.
+/// </summary>
+public sealed record SyncOperationsStatusResponse(
+    Guid OrganizationId,
+    Guid BranchId,
+    IReadOnlyList<SyncOperationStatusItemDto> Operations);

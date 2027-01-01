@@ -7,6 +7,7 @@ export interface EmployeeFormStatusSectionProps {
   initialIsActive: boolean;
   disabled: boolean;
   protectionReason?: string | null;
+  error?: string;
   control: Control<EmployeeFormValues>;
 }
 
@@ -14,6 +15,7 @@ export function EmployeeFormStatusSection({
   initialIsActive,
   disabled,
   protectionReason = null,
+  error,
   control,
 }: EmployeeFormStatusSectionProps) {
   const watchedIsActive = useWatch({ control, name: 'is_active' });
@@ -47,9 +49,15 @@ export function EmployeeFormStatusSection({
       {isReactivating ? (
         <Alert variant="info">
           Re-activating this employee will not automatically re-enable their
-          linked login account. Re-enable login access on User Accounts if
+          linked login account. Re-enable login access in Login Accounts if
           needed.
         </Alert>
+      ) : null}
+
+      {error ? (
+        <p role="alert" className="text-body-sm text-danger font-medium">
+          {error}
+        </p>
       ) : null}
     </>
   );

@@ -40,7 +40,7 @@ export function SalesInvoiceLinesTable({
           <TableHeader>
             <TableRow>
               <TableHead>Product</TableHead>
-              <TableHead>Sold Qty &amp; UOM</TableHead>
+              <TableHead numeric>Sold Qty &amp; UOM</TableHead>
               <TableHead numeric>Base Qty</TableHead>
               <TableHead numeric>Unit Price</TableHead>
               <TableHead numeric>Discount</TableHead>
@@ -58,8 +58,11 @@ export function SalesInvoiceLinesTable({
               return (
                 <TableRow key={line.invoice_line_id}>
                   <TableCell printLabel="Product">
-                    <div className="flex flex-col">
-                      <span className="text-text font-semibold">
+                    <div className="flex max-w-[240px] flex-col">
+                      <span
+                        title={productName}
+                        className="text-text truncate font-semibold"
+                      >
                         {productName}
                       </span>
                       <span className="text-body-sm text-text-muted font-mono">
@@ -67,8 +70,12 @@ export function SalesInvoiceLinesTable({
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell printLabel="Sold Qty &amp; UOM">
-                    <div className="flex flex-col">
+                  <TableCell
+                    printLabel="Sold Qty &amp; UOM"
+                    numeric
+                    className="font-sans tabular-nums"
+                  >
+                    <div className="flex flex-col items-end">
                       <span className="text-text font-medium">
                         {formatNumericQty(line.entered_qty)} {uomLabel}
                       </span>

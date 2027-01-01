@@ -1,23 +1,20 @@
-import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Search } from 'lucide-react';
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
+import { StatusFilterControl } from '../../../components/ui/StatusFilterControl';
+import { TableToolbar } from '../../../components/ui/TableToolbar';
 import type { Branch } from '../../../features/branches';
+import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import type {
   UserRoleFilter,
   UserStatusFilter,
 } from '../hooks/useUsersPageState';
-import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import { USER_ROLES } from '../schemas/userSchema';
 
 const ROLE_OPTIONS = [
   { value: 'all', label: 'All roles' },
   ...USER_ROLES.map((role) => ({ value: role, label: role })),
-] as const;
-
-const STATUS_OPTIONS = [
-  { value: 'active', label: 'Active accounts' },
-  { value: 'all', label: 'All accounts (include inactive)' },
 ] as const;
 
 export interface UsersFilterBarProps {
@@ -35,7 +32,7 @@ export interface UsersFilterBarProps {
   onSearchChange: (value: string) => void;
   onBranchChange: (value: string) => void;
   onRoleChange: (value: string) => void;
-  onStatusChange: (value: string) => void;
+  onStatusChange: (value: UserStatusFilter) => void;
 }
 
 export function UsersFilterBar({
@@ -78,45 +75,56 @@ export function UsersFilterBar({
       });
 
   return (
-    <div className="border-border bg-background/40 flex flex-col gap-4 border-b px-5 py-3.5 lg:flex-row lg:flex-wrap lg:items-end">
-      <div className="flex-1 lg:min-w-56">
+    <TableToolbar
+      search={
         <Input
           clearable
           data-primary-search="true"
           onClear={() => onSearchChange('')}
-          label="Search users"
-          placeholder="Search by username, employee name, or number..."
-          leadingIcon={<Search className="h-4 w-4" />}
+          aria-label="Search users"
+          placeholder="Search by username, employee name, or #..."
+          leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
           value={searchTerm}
           onChange={(event) => onSearchChange(event.target.value)}
         />
-      </div>
-      <div className="lg:w-52 xl:w-60">
-        <Select
-          label="Branch filter"
-          options={branchOptions}
-          value={branchFilter}
-          hint={isBranchesError ? 'Branch list unavailable' : undefined}
-          onChange={(event) => onBranchChange(event.target.value)}
-        />
-      </div>
-      <div className="lg:w-36 xl:w-44">
-        <Select
-          label="Role filter"
-          options={ROLE_OPTIONS}
-          value={roleFilter}
-          onChange={(event) => onRoleChange(event.target.value)}
-        />
-      </div>
-      <div className="lg:w-48 xl:w-60">
-        <Select
-          label="Status filter"
-          options={STATUS_OPTIONS}
-          value={statusFilter}
-          onChange={(event) => onStatusChange(event.target.value)}
-        />
-      </div>
-      {hasActiveFilters && <ClearFiltersButton onClick={onResetFilters} />}
-    </div>
+      }
+      filters={
+        <>
+          <div className="w-full sm:w-48">
+            <Select
+              aria-label="Branch filter"
+              options={branchOptions}
+              value={branchFilter}
+              onChange={(event) => onBranchChange(event.target.value)}
+            />
+          </div>
+          <div className="w-full sm:w-36">
+            <Select
+              aria-label="Role filter"
+              options={ROLE_OPTIONS}
+              value={roleFilter}
+              onChange={(event) => onRoleChange(event.target.value)}
+            />
+          </div>
+          <StatusFilterControl
+            label=""
+            value={statusFilter}
+            onChange={onStatusChange}
+            ariaLabel="Account status filter"
+          />
+          {hasActiveFilters ? (
+            <ClearFiltersButton onClick={onResetFilters} />
+          ) : null}
+        </>
+      }
+      secondaryRow={
+        isBranchesError ? (
+          <p className="text-caption text-warning font-medium">
+            Branch list unavailable — showing accounts without branch filter
+            options.
+          </p>
+        ) : null
+      }
+    />
   );
 }

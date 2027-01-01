@@ -1,22 +1,21 @@
-import { Minus, Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
-import { Input } from '../../../../components/ui/Input';
-import { Select } from '../../../../components/ui/Select';
+import { formatIsoDate } from '../../../../lib/dateUtils';
 import type { CartItem } from '../../../../stores/cartStore';
 import { useProductUomsQuery } from '../../../products';
 import type { PosScanMetadata } from '../../hooks/usePosStagingQueue';
 import {
   filterSellableProductUoms,
   formatCurrencyAmount,
-  parsePositiveNumber,
-  roundQuantity4,
 } from '../../schemas/salesOrderSchema';
 import { PosStagingRowStockStatus } from './PosStagingRowStockStatus';
+import { QuickPosCartRowControls } from './QuickPosCartRowControls';
 
 export interface QuickPosCartRowProps {
   item: CartItem;
   branchId: string;
+  businessDate?: string;
   currencyCode: string;
   scanMetadata?: PosScanMetadata;
   shortageError?: string;
@@ -29,6 +28,7 @@ export interface QuickPosCartRowProps {
 export function QuickPosCartRow({
   item,
   branchId,
+  businessDate,
   currencyCode,
   scanMetadata,
   shortageError,
@@ -62,11 +62,18 @@ export function QuickPosCartRow({
         }))
       : [{ value: item.productUomId, label: item.uomName || 'Unit' }];
 
+  const expiry = scanMetadata?.expiresOn;
+  const expired = Boolean(expiry && businessDate && expiry <= businessDate);
+  const removeLabel = `Remove ${item.productName}`;
+
   return (
     <li className="border-border bg-surface flex flex-col gap-2 rounded-md border p-3 tabular-nums">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-body text-text truncate font-semibold">
+          <span
+            title={item.productName}
+            className="text-body text-text truncate font-semibold"
+          >
             {item.productName}
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -78,8 +85,13 @@ export function QuickPosCartRow({
               conversionToBase={activeUom?.conversion_to_base ?? 1}
               displayUnitCode={activeUom?.uom_code || item.uomName || undefined}
             />
-            {scanMetadata?.expiresOn ? (
-              <Badge variant="info">Exp {scanMetadata.expiresOn}</Badge>
+            {expiry ? (
+              <span role={expired ? 'alert' : undefined}>
+                <Badge variant={expired ? 'danger' : 'info'}>
+                  {expired ? 'Expired pack — do not dispense · ' : ''}
+                  Exp {formatIsoDate(expiry, expiry)}
+                </Badge>
+              </span>
             ) : null}
           </div>
         </div>
@@ -87,79 +99,24 @@ export function QuickPosCartRow({
           variant="ghost"
           size="icon"
           disabled={disabled}
-          aria-label={`Remove ${item.productName}`}
+          aria-label={removeLabel}
+          title={removeLabel}
           onClick={onRemove}
         >
           <Trash2 className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-[140px] flex-1">
-          <Select
-            aria-label={`Unit for ${item.productName}`}
-            value={item.productUomId}
-            options={uomOptions}
-            disabled={disabled || sellableUoms.length <= 1}
-            onChange={(event) => {
-              const nextUom = sellableUoms.find(
-                (uom) => uom.product_uom_id === event.target.value
-              );
-              if (!nextUom || nextUom.sale_unit_price === null) return;
-              onUomChange({
-                ...item,
-                productUomId: nextUom.product_uom_id,
-                uomName: nextUom.uom_code,
-                unitPrice: nextUom.sale_unit_price,
-              });
-            }}
-          />
-        </div>
-
-        <div className="flex items-center gap-1">
-          <Button
-            variant="secondary"
-            size="icon"
-            disabled={disabled || item.quantity <= 1}
-            aria-label={`Decrease quantity for ${item.productName}`}
-            onClick={() =>
-              onQuantityChange(Math.max(1, roundQuantity4(item.quantity - 1)))
-            }
-          >
-            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-          </Button>
-          <div className="w-16">
-            <Input
-              aria-label={`Quantity for ${item.productName}`}
-              type="number"
-              inputMode="decimal"
-              min="0.0001"
-              step="any"
-              disabled={disabled}
-              value={String(item.quantity)}
-              onChange={(event) => {
-                const parsed = parsePositiveNumber(event.target.value);
-                if (parsed !== null) {
-                  onQuantityChange(parsed);
-                }
-              }}
-            />
-          </div>
-          <Button
-            variant="secondary"
-            size="icon"
-            disabled={disabled}
-            aria-label={`Increase quantity for ${item.productName}`}
-            onClick={() => onQuantityChange(roundQuantity4(item.quantity + 1))}
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          </Button>
-        </div>
-
-        <span className="text-body text-text min-w-[78px] text-right font-semibold">
-          {formatCurrencyAmount(lineTotal, currencyCode)}
-        </span>
-      </div>
+      <QuickPosCartRowControls
+        item={item}
+        currencyCode={currencyCode}
+        sellableUoms={sellableUoms}
+        uomOptions={uomOptions}
+        lineTotal={lineTotal}
+        disabled={disabled}
+        onQuantityChange={onQuantityChange}
+        onUomChange={onUomChange}
+      />
 
       <PosStagingRowStockStatus
         mode="warning"

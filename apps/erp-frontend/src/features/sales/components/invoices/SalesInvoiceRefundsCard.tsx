@@ -12,6 +12,7 @@ import {
   TableRow,
 } from '../../../../components/ui/Table';
 import { MAX_PAGE_SIZE } from '../../../../lib/api/pagination';
+import { createDetailReturnState } from '../../../../lib/navigationState';
 import type { NormalizedSalesInvoiceRefundSummary } from '../../../../types/api';
 import { useSalesReturnsQuery } from '../../hooks/useSalesReturns';
 import {
@@ -22,6 +23,7 @@ import {
 
 export interface SalesInvoiceRefundsCardProps {
   invoiceId?: string;
+  currentInvoicePath?: string;
   refunds: readonly NormalizedSalesInvoiceRefundSummary[];
   currencyCode: string;
   paidAmount: number;
@@ -31,6 +33,7 @@ export interface SalesInvoiceRefundsCardProps {
 
 export function SalesInvoiceRefundsCard({
   invoiceId,
+  currentInvoicePath,
   refunds,
   currencyCode,
   paidAmount,
@@ -90,7 +93,14 @@ export function SalesInvoiceRefundsCard({
                   <TableCell printLabel="Sales Return" className="font-mono">
                     <Link
                       to={returnPath}
-                      title={refund.sales_return_id}
+                      state={
+                        currentInvoicePath
+                          ? createDetailReturnState(
+                              currentInvoicePath,
+                              'Back to Invoice'
+                            )
+                          : undefined
+                      }
                       className="text-primary font-semibold hover:underline"
                     >
                       {returnNoById.get(refund.sales_return_id) ??
@@ -98,7 +108,7 @@ export function SalesInvoiceRefundsCard({
                     </Link>
                   </TableCell>
                   <TableCell printLabel="Method">
-                    <Badge variant="warning">
+                    <Badge variant="info">
                       {getPaymentMethodLabel(refund.method)}
                     </Badge>
                   </TableCell>

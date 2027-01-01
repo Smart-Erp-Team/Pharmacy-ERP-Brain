@@ -18,7 +18,7 @@ export function UsersTableEmptyState({
   if (hasActiveFilters) {
     return (
       <EmptyState
-        icon={<Shield className="h-5 w-5" />}
+        icon={<Shield className="h-5 w-5" aria-hidden="true" />}
         title="No user accounts match your filters"
         description="Try clearing your search term, changing the branch or role filter, or including inactive accounts."
         action={
@@ -32,7 +32,7 @@ export function UsersTableEmptyState({
 
   return (
     <EmptyState
-      icon={<Shield className="h-5 w-5" />}
+      icon={<Shield className="h-5 w-5" aria-hidden="true" />}
       title="No user accounts yet"
       description={
         canWrite
@@ -41,7 +41,7 @@ export function UsersTableEmptyState({
       }
       action={
         canWrite ? (
-          <Button variant="primary" onClick={onAddUser}>
+          <Button variant="secondary" onClick={onAddUser}>
             Add user
           </Button>
         ) : undefined

@@ -1,15 +1,13 @@
 import { CheckCircle2 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
+import { ClearFiltersButton } from '../components/ui/ClearFiltersButton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorAlert } from '../components/ui/ErrorAlert';
 import { Pagination } from '../components/ui/Pagination';
 import type { SelectOption } from '../components/ui/Select';
 import { Skeleton } from '../components/ui/Skeleton';
 import { UpdatingSurface } from '../components/ui/UpdatingSurface';
-import {
-  errorFeedback,
-  formatApiErrorMessage,
-} from '../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../lib/api/errorFormatting';
 import { hasNextNumberedPage } from '../lib/api/pagination';
 import { useSyncReconciliationsQuery } from '../lib/api/useLocalNode';
 import { SyncAdminFiltersBar } from './SyncAdminFiltersBar';
@@ -49,13 +47,15 @@ export function SyncReconciliationsTab({
     page,
     page_size: PAGE_SIZE,
   });
-
   const items = query.data?.items ?? [];
-  const isInitialLoading = query.isPending && !query.data;
-  const isUpdating = query.isFetching && Boolean(query.data);
-  const handleRefresh = () => {
-    void query.refetch();
-  };
+  const hasActiveFilters = branchId !== '' || status !== 'PENDING_REVIEW';
+  const queryError = query.isError
+    ? queryErrorFeedback(query.error, {
+        fallbackTitle: 'Unable to load reconciliations',
+        fallbackMessage: 'Could not load reconciliation records.',
+      })
+    : null;
+  const handleRefresh = () => void query.refetch();
 
   return (
     <div className="flex flex-col gap-4">
@@ -78,29 +78,24 @@ export function SyncReconciliationsTab({
         disabled={isBusy}
         onRefresh={handleRefresh}
       />
-
-      {query.isError ? (
+      {queryError ? (
         <ErrorAlert
-          title="Unable to load reconciliations"
-          error={errorFeedback(
-            query.error,
-            formatApiErrorMessage(
-              query.error,
-              'Could not load reconciliation records.'
-            )
-          )}
+          title={queryError.title}
+          error={queryError}
           isRetrying={query.isFetching}
-          onRetry={handleRefresh}
+          onRetry={queryError.isRetryable ? handleRefresh : undefined}
         />
       ) : null}
-
-      {isInitialLoading ? (
+      {query.isPending && !query.data ? (
         <div className="flex flex-col gap-3">
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-28 w-full" />
         </div>
       ) : (
-        <UpdatingSurface isUpdating={isUpdating} className="min-h-[260px]">
+        <UpdatingSurface
+          isUpdating={query.isFetching && Boolean(query.data)}
+          className="min-h-[260px]"
+        >
           {items.length === 0 ? (
             <EmptyState
               icon={<CheckCircle2 className="text-success h-5 w-5" />}
@@ -128,6 +123,14 @@ export function SyncReconciliationsTab({
                   >
                     Back to page 1
                   </Button>
+                ) : hasActiveFilters ? (
+                  <ClearFiltersButton
+                    onClick={() => {
+                      onBranchIdChange('');
+                      onStatusChange('PENDING_REVIEW');
+                      onPageChange(1);
+                    }}
+                  />
                 ) : undefined
               }
             />

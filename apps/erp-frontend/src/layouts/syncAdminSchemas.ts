@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import type { BadgeVariant } from '../components/ui/Badge';
 import type { SelectOption } from '../components/ui/Select';
+import { ApiClientError } from '../lib/api/client';
+import {
+  formatFriendlyApiErrorMessage,
+  formatRuntimeModeMismatchMessage,
+  getRuntimeModeMismatchKind,
+  getServerSupportTraceId,
+  sanitizeRawUuids,
+  type ErrorFeedback,
+} from '../lib/api/errorFormatting';
 import { isPlainRecord } from '../lib/api/normalizers';
 import type {
   SyncConflictStatusFilter,
@@ -16,8 +25,9 @@ export const SYNC_MAX_REASON_CODE_LENGTH = 100;
 
 export const CONFLICT_STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
   { value: 'CONFLICT', label: 'Conflicts' },
-  { value: 'DISCARDED', label: 'Discarded' },
+  { value: 'PARKED', label: 'Parked (Bypassed)' },
   { value: 'FAILED', label: 'Failed' },
+  { value: 'DISCARDED', label: 'Discarded' },
   { value: 'ALL', label: 'All statuses' },
 ];
 
@@ -31,8 +41,8 @@ export const RECONCILIATION_STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
 export const RETRY_REASON_OPTIONS: readonly SelectOption[] = [
   { value: '', label: 'Select a reason...' },
   {
-    value: 'Stock or batch issue resolved in Cloud',
-    label: 'Stock or batch issue resolved in Cloud',
+    value: 'Stock or batch issue resolved in Central Office',
+    label: 'Stock or batch issue resolved in Central Office',
   },
   {
     value: 'Catalog or pricing data synced and ready',
@@ -45,6 +55,23 @@ export const RETRY_REASON_OPTIONS: readonly SelectOption[] = [
   {
     value: 'Verified with branch pharmacist',
     label: 'Verified with branch pharmacist',
+  },
+  { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom reason)' },
+];
+
+export const PARK_REASON_OPTIONS: readonly SelectOption[] = [
+  { value: '', label: 'Select a reason...' },
+  {
+    value: 'Bypass temporarily so newer branch sales can keep syncing',
+    label: 'Bypass temporarily so newer branch sales can keep syncing',
+  },
+  {
+    value: 'Awaiting stock count or batch verification from branch',
+    label: 'Awaiting stock count or batch verification from branch',
+  },
+  {
+    value: 'Escalated to Central Office pharmacist for review',
+    label: 'Escalated to Central Office pharmacist for review',
   },
   { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom reason)' },
 ];
@@ -65,7 +92,7 @@ export const DISCARD_REASON_CODE_OPTIONS: readonly SelectOption[] = [
   },
   {
     value: 'SUPERSEDED_BY_MANUAL_ENTRY',
-    label: 'Already entered manually in Cloud',
+    label: 'Already entered manually in Central Office',
   },
   { value: 'CANCELLED_AT_BRANCH', label: 'Cancelled at the branch' },
   { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom code)' },
@@ -86,8 +113,8 @@ export const DISCARD_REASON_DETAIL_OPTIONS: readonly SelectOption[] = [
     label: 'Skipped and flagged for manual review',
   },
   {
-    value: 'Transaction was entered manually in Cloud and verified',
-    label: 'Transaction was entered manually in Cloud and verified',
+    value: 'Transaction was entered manually in Central Office and verified',
+    label: 'Transaction was entered manually in Central Office and verified',
   },
   { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom explanation)' },
 ];
@@ -145,9 +172,10 @@ export function processingStatusVariant(
     case 'APPLIED':
       return 'success';
     case 'CONFLICT':
-      return 'warning';
     case 'FAILED':
       return 'danger';
+    case 'PARKED':
+      return 'warning';
     case 'DISCARDED':
     case 'RECEIVED':
       return 'neutral';
@@ -182,6 +210,7 @@ export function isConflictStatusFilter(
 ): value is SyncConflictStatusFilter {
   return (
     value === 'CONFLICT' ||
+    value === 'PARKED' ||
     value === 'DISCARDED' ||
     value === 'FAILED' ||
     value === 'ALL'
@@ -250,6 +279,25 @@ export const retrySyncFormSchema = z
   });
 
 export type RetrySyncFormValues = z.infer<typeof retrySyncFormSchema>;
+
+export const parkSyncFormSchema = z
+  .object({
+    reason_choice: z.string(),
+    custom_reason: z.string(),
+    allow_opaque_park: z.boolean(),
+  })
+  .superRefine((values, ctx) => {
+    validateReasonPair(
+      values.reason_choice,
+      values.custom_reason,
+      'reason_choice',
+      'custom_reason',
+      'park reason',
+      ctx
+    );
+  });
+
+export type ParkSyncFormValues = z.infer<typeof parkSyncFormSchema>;
 
 export function resolveReasonValue(choice: string, custom: string): string {
   return choice === SYNC_OTHER_SENTINEL ? custom.trim() : choice.trim();
@@ -375,4 +423,131 @@ export function parseExtractedSummaryJson(
   } catch {
     return UNAVAILABLE_SUMMARY;
   }
+}
+
+export type SyncAdminMutationAction = 'retry' | 'park' | 'discard' | 'resolve';
+
+export interface SyncAdminMutationErrorOptions {
+  readonly action: SyncAdminMutationAction;
+  readonly defaultTitle: string;
+  readonly fallbackMessage: string;
+  readonly unmappedIssues?: readonly string[];
+}
+
+export function formatSyncAdminMutationError(
+  error: unknown,
+  options: SyncAdminMutationErrorOptions
+): ErrorFeedback & { title: string } {
+  const supportRef = getServerSupportTraceId(error);
+
+  const runtimeMismatch = getRuntimeModeMismatchKind(error);
+  if (runtimeMismatch) {
+    return {
+      title: 'Central Office required',
+      message: formatRuntimeModeMismatchMessage(runtimeMismatch),
+      supportRef,
+    };
+  }
+
+  if (error instanceof ApiClientError) {
+    if (error.status === 404 || error.code === 'NOT_FOUND') {
+      return {
+        title:
+          options.action === 'resolve'
+            ? 'Reconciliation not found'
+            : 'Sync operation not found',
+        message:
+          options.action === 'resolve'
+            ? 'This reconciliation record could not be found. Refresh the list and try again.'
+            : 'This sync operation could not be found. Refresh the list and try again.',
+        supportRef,
+      };
+    }
+
+    if (error.code === 'FORBIDDEN_BRANCH') {
+      return {
+        title: 'Branch access restricted',
+        message:
+          'You do not have access to manage sync operations for this branch.',
+        supportRef,
+      };
+    }
+
+    if (error.code === 'FORBIDDEN' || error.status === 403) {
+      return {
+        title: 'Permission required',
+        message:
+          'You do not have permission to perform this sync administration action.',
+        supportRef,
+      };
+    }
+
+    if (error.code === 'INVALID_STATE_TRANSITION') {
+      const raw = error.message.toLowerCase();
+      if (
+        raw.includes('earlier overlapping parked') ||
+        raw.includes('cannot be retried before earlier')
+      ) {
+        return {
+          title: 'Earlier parked update must be resolved first',
+          message:
+            sanitizeRawUuids(error.message) ||
+            'Cannot retry this parked update yet. Resolve the earlier overlapping parked update for this branch first.',
+          supportRef,
+        };
+      }
+      if (raw.includes('not at the branch queue head')) {
+        return {
+          title: 'Earlier blocked update must be resolved first',
+          message:
+            'This update is not the earliest blocked item for this branch. Resolve the earlier blocked update first, then try again.',
+          supportRef,
+        };
+      }
+      if (
+        raw.includes('because its processing status is') ||
+        raw.includes('because its status is')
+      ) {
+        return {
+          title:
+            options.action === 'resolve'
+              ? 'Reconciliation already updated'
+              : 'Operation status changed',
+          message:
+            options.action === 'resolve'
+              ? 'This reconciliation record has already been resolved. Refresh the list to view its latest status.'
+              : 'This sync operation changed status (it may have already been retried, parked, or discarded). Refresh the list to see its current status.',
+          supportRef,
+        };
+      }
+      return {
+        title: 'Action no longer allowed',
+        message: formatFriendlyApiErrorMessage(
+          error,
+          options.fallbackMessage,
+          options.unmappedIssues
+        ),
+        supportRef,
+      };
+    }
+
+    if (error.status === 409 || error.code === 'CONFLICT') {
+      return {
+        title: 'Concurrent update in progress',
+        message:
+          'Another sync update is being processed for this branch. Wait a moment and try again.',
+        supportRef,
+      };
+    }
+  }
+
+  return {
+    title: options.defaultTitle,
+    message: formatFriendlyApiErrorMessage(
+      error,
+      options.fallbackMessage,
+      options.unmappedIssues
+    ),
+    supportRef,
+  };
 }

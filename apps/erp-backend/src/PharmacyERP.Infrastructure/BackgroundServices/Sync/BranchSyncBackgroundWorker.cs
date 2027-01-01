@@ -11,7 +11,10 @@ public sealed record BranchSyncCycleOutcome(
     bool ConflictHalted,
     int PullPagesApplied,
     bool BootstrapApplied,
-    bool HadTransientFailure);
+    bool HadTransientFailure,
+    bool AuthFailed = false,
+    string? LastSyncErrorCode = null,
+    string? LastSyncErrorMessage = null);
 
 /// <summary>
 /// Background hosted service that runs exclusively on <c>BranchLocal</c> deployments when enabled,
@@ -21,6 +24,11 @@ public sealed record BranchSyncCycleOutcome(
 /// </summary>
 public sealed class BranchSyncBackgroundWorker : BackgroundService
 {
+    private const int StatusLookupChunkSize = 100;
+    private const string AuthFailedDefaultCode = "SYNC_AUTH_FAILED";
+    private const string AuthFailedUserMessage =
+        "Terminal sync credential expired or was revoked. Re-authorize this terminal with a new activation code.";
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IRuntimeModeProvider _runtimeMode;
     private readonly BranchSyncWorkerOptions _options;
@@ -34,7 +42,13 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
     private bool _localBranchVerified;
     private Guid? _haltedConflictOperationId;
     private DateTimeOffset? _lastConflictProbeAtUtc;
+    private DateTimeOffset? _lastParkedStatusPollAtUtc;
     private int _consecutiveTransientFailures;
+    private bool _authFailed;
+    private int _consecutiveAuthFailures;
+    private string? _lastSyncErrorCode;
+    private string? _lastSyncErrorMessage;
+    private (DateTimeOffset CredentialExpiresAt, string IdempotencyKey)? _pendingRefreshAttempt;
     private bool _loggedStandbyWaiting;
     private Guid? _lastLoggedBranchId;
 
@@ -57,6 +71,16 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
     public Guid? DiscoveredOrganizationId => _discoveredOrganizationId;
     public Guid? HaltedConflictOperationId => _haltedConflictOperationId;
     public int ConsecutiveTransientFailures => _consecutiveTransientFailures;
+    public bool AuthFailed => _authFailed;
+    public int ConsecutiveAuthFailures => _consecutiveAuthFailures;
+    public string? LastSyncErrorCode => _lastSyncErrorCode;
+    public string? LastSyncErrorMessage => _lastSyncErrorMessage;
+
+    /// <summary>
+    /// Returns a point-in-time snapshot of auth circuit-breaker and conflict-halt state for status reporting.
+    /// </summary>
+    public BranchSyncWorkerStatusSnapshot GetStatusSnapshot()
+        => new(_authFailed, _lastSyncErrorCode, _lastSyncErrorMessage, _haltedConflictOperationId.HasValue);
 
     /// <summary>
     /// Clears cached branch/organization discovery and conflict state and immediately wakes the
@@ -83,7 +107,8 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
     }
 
     /// <summary>
-    /// Resets cached per-branch discovery and conflict-halt state (e.g., after local node reset or re-enrollment).
+    /// Resets cached per-branch discovery, auth circuit-breaker, and conflict-halt state
+    /// (e.g., after local node reset, re-authorization, or re-enrollment).
     /// </summary>
     public void ResetInMemoryState()
     {
@@ -91,7 +116,13 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
         _localBranchVerified = false;
         _haltedConflictOperationId = null;
         _lastConflictProbeAtUtc = null;
+        _lastParkedStatusPollAtUtc = null;
         _consecutiveTransientFailures = 0;
+        _authFailed = false;
+        _consecutiveAuthFailures = 0;
+        _lastSyncErrorCode = null;
+        _lastSyncErrorMessage = null;
+        _pendingRefreshAttempt = null;
         _loggedStandbyWaiting = false;
         _lastLoggedBranchId = null;
     }
@@ -140,9 +171,11 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
                 try
                 {
                     var outcome = await RunSyncCycleAsync(stoppingToken);
-                    nextDelay = outcome.HadTransientFailure
-                        ? ComputeBackoffDelay(_consecutiveTransientFailures)
-                        : _options.GetEffectivePollingInterval();
+                    nextDelay = outcome.AuthFailed
+                        ? ComputeAuthFailureBackoffDelay(_consecutiveAuthFailures)
+                        : outcome.HadTransientFailure
+                            ? ComputeBackoffDelay(_consecutiveTransientFailures)
+                            : _options.GetEffectivePollingInterval();
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -209,7 +242,7 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
     {
         if (!TryValidateConfiguration(out _, ignoreWorkerEnabledFlag, emitDiagnosticLogs: true))
         {
-            return new BranchSyncCycleOutcome(false, 0, _haltedConflictOperationId.HasValue, 0, false, false);
+            return new BranchSyncCycleOutcome(false, 0, _haltedConflictOperationId.HasValue, 0, false, false, _authFailed, _lastSyncErrorCode, _lastSyncErrorMessage);
         }
 
         await _cycleLock.WaitAsync(ct);
@@ -227,23 +260,56 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
     {
         if (!TryValidateConfiguration(out var branchId, ignoreWorkerEnabledFlag, emitDiagnosticLogs: false))
         {
-            return new BranchSyncCycleOutcome(false, 0, _haltedConflictOperationId.HasValue, 0, false, false);
+            return new BranchSyncCycleOutcome(false, 0, _haltedConflictOperationId.HasValue, 0, false, false, _authFailed, _lastSyncErrorCode, _lastSyncErrorMessage);
         }
 
-        var (organizationId, initialBootstrapApplied, discoveryTransientFailure) =
+        // Proactively rotate dynamic runtime credentials once remaining lifetime crosses the refresh window
+        // threshold (evaluated strictly against CredentialIssuedAtUtc -> CredentialExpiresAt, never EnrolledAtUtc).
+        await TryProactiveCredentialRefreshAsync(ct);
+
+        var (organizationId, initialBootstrapApplied, discoveryTransientFailure, discoveryAuthFailed) =
             await DiscoverOrBootstrapOrganizationAsync(branchId, ct);
+
+        if (discoveryAuthFailed)
+        {
+            return new BranchSyncCycleOutcome(
+                Executed: true,
+                SyncedOperationsCount: 0,
+                ConflictHalted: _haltedConflictOperationId.HasValue,
+                PullPagesApplied: 0,
+                BootstrapApplied: false,
+                HadTransientFailure: false,
+                AuthFailed: true,
+                LastSyncErrorCode: _lastSyncErrorCode,
+                LastSyncErrorMessage: _lastSyncErrorMessage);
+        }
 
         if (discoveryTransientFailure)
         {
-            return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, false, true);
+            return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, false, true, _authFailed, _lastSyncErrorCode, _lastSyncErrorMessage);
         }
 
         if (!organizationId.HasValue)
         {
-            return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, initialBootstrapApplied, false);
+            return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, initialBootstrapApplied, false, _authFailed, _lastSyncErrorCode, _lastSyncErrorMessage);
         }
 
         var pushResult = await ExecutePushCycleAsync(organizationId.Value, branchId, ct);
+        if (pushResult.AuthFailed)
+        {
+            // Skip ExecutePullCycleAsync when Cloud rejected credentials with 401 (no double 401).
+            return new BranchSyncCycleOutcome(
+                Executed: true,
+                SyncedOperationsCount: pushResult.SyncedOperationsCount,
+                ConflictHalted: pushResult.ConflictHalted,
+                PullPagesApplied: 0,
+                BootstrapApplied: initialBootstrapApplied,
+                HadTransientFailure: false,
+                AuthFailed: true,
+                LastSyncErrorCode: _lastSyncErrorCode,
+                LastSyncErrorMessage: _lastSyncErrorMessage);
+        }
+
         if (pushResult.HadTransientFailure)
         {
             // Cloud is currently unreachable or returning 5xx/429; skip pull in this cycle and back off.
@@ -253,18 +319,44 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
                 ConflictHalted: pushResult.ConflictHalted,
                 PullPagesApplied: 0,
                 BootstrapApplied: initialBootstrapApplied,
-                HadTransientFailure: true);
+                HadTransientFailure: true,
+                AuthFailed: false,
+                LastSyncErrorCode: _lastSyncErrorCode,
+                LastSyncErrorMessage: _lastSyncErrorMessage);
+        }
+
+        var parkedPollOutcome = await PollParkedOperationsStatusAsync(
+            organizationId.Value,
+            branchId,
+            forcePoll: ignoreWorkerEnabledFlag,
+            ct);
+
+        if (parkedPollOutcome.AuthFailed)
+        {
+            return new BranchSyncCycleOutcome(
+                Executed: true,
+                SyncedOperationsCount: pushResult.SyncedOperationsCount + parkedPollOutcome.SyncedCount,
+                ConflictHalted: pushResult.ConflictHalted,
+                PullPagesApplied: 0,
+                BootstrapApplied: initialBootstrapApplied,
+                HadTransientFailure: false,
+                AuthFailed: true,
+                LastSyncErrorCode: _lastSyncErrorCode,
+                LastSyncErrorMessage: _lastSyncErrorMessage);
         }
 
         var pullResult = await ExecutePullCycleAsync(organizationId.Value, branchId, ct);
 
         return new BranchSyncCycleOutcome(
             Executed: true,
-            SyncedOperationsCount: pushResult.SyncedOperationsCount,
+            SyncedOperationsCount: pushResult.SyncedOperationsCount + parkedPollOutcome.SyncedCount,
             ConflictHalted: pushResult.ConflictHalted,
             PullPagesApplied: pullResult.PullPagesApplied,
             BootstrapApplied: initialBootstrapApplied || pullResult.BootstrapApplied,
-            HadTransientFailure: pullResult.HadTransientFailure);
+            HadTransientFailure: pullResult.HadTransientFailure,
+            AuthFailed: pullResult.AuthFailed,
+            LastSyncErrorCode: _lastSyncErrorCode,
+            LastSyncErrorMessage: _lastSyncErrorMessage);
     }
 
     private sealed class LifecycleLockHandle(BranchSyncBackgroundWorker worker) : IBranchSyncLifecycleLockHandle
@@ -291,7 +383,12 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
     {
         if (_haltedConflictOperationId.HasValue)
         {
-            var recovered = await TryRecoverHaltedConflictAsync(organizationId, branchId, ct);
+            var (recovered, reprobeAuthFailed) = await TryRecoverHaltedConflictAsync(organizationId, branchId, ct);
+            if (reprobeAuthFailed)
+            {
+                return new PushCycleOutcome(0, false, false, AuthFailed: true);
+            }
+
             if (!recovered)
             {
                 _logger.LogDebug(
@@ -363,6 +460,13 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
 
         if (!pushResponse.IsSuccess || pushResponse.Value is null)
         {
+            if (pushResponse.IsAuthFailure)
+            {
+                // Trip 401 circuit breaker WITHOUT inflating RetryCount across every pending outbox row.
+                RecordAuthFailure(pushResponse.ErrorCode);
+                return new PushCycleOutcome(0, false, false, AuthFailed: true);
+            }
+
             var failureMessage = FormatHttpFailure(pushResponse, "Cloud push failed");
             await RecordPushFailureAsync(organizationId, attemptedOperationIds, failureMessage, ct);
 
@@ -376,6 +480,7 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
         }
 
         _consecutiveTransientFailures = 0;
+        ClearAuthFailure();
 
         var resultsByOperationId = (pushResponse.Value.Results ?? Array.Empty<SyncOperationResultDto>())
             .GroupBy(result => result.OperationId)
@@ -411,6 +516,16 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
                         entry.MarkSynced(now);
                         modifiedEntries.Add(entry);
                         syncedCount++;
+                        continue;
+                    }
+
+                    if (operationOutcome.Status == SyncDeliveryOutcome.PARKED)
+                    {
+                        var parkedReason = FormatOperationConflict(operationOutcome);
+                        entry.MarkParked(now, parkedReason);
+                        modifiedEntries.Add(entry);
+                        // Do NOT increment syncedCount and do NOT halt: subsequent disjoint operations
+                        // in the same batch response may already be APPLIED on Cloud and must be recorded.
                         continue;
                     }
 
@@ -495,14 +610,20 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
                 changesResult = await cloudClient.GetChangesAsync(branchId, sinceCursor, pullPageSize, traceparent: null, ct);
             }
 
+            if (changesResult.IsAuthFailure)
+            {
+                RecordAuthFailure(changesResult.ErrorCode);
+                return new PullCycleOutcome(pagesApplied, false, false, AuthFailed: true);
+            }
+
             if (changesResult.IsCursorExpired)
             {
                 _logger.LogWarning(
                     "Cloud pull cursor expired for branch {BranchId} (409 SYNC_CURSOR_EXPIRED). Triggering controlled bootstrap resnapshot.",
                     branchId);
 
-                var (resnapshotApplied, resnapshotTransient) = await ExecuteBootstrapResnapshotAsync(branchId, ct);
-                return new PullCycleOutcome(pagesApplied, resnapshotApplied, resnapshotTransient);
+                var (resnapshotApplied, resnapshotTransient, resnapshotAuthFailed) = await ExecuteBootstrapResnapshotAsync(branchId, ct);
+                return new PullCycleOutcome(pagesApplied, resnapshotApplied, resnapshotTransient, resnapshotAuthFailed);
             }
 
             if (!changesResult.IsSuccess || changesResult.Value is null)
@@ -517,6 +638,7 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
             }
 
             _consecutiveTransientFailures = 0;
+            ClearAuthFailure();
             var responsePage = changesResult.Value;
 
             BranchChangeApplyResult applyResult;
@@ -535,8 +657,8 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
                     branchId,
                     applyResult.BootstrapRefreshReason ?? "Master-data full record synchronization");
 
-                var (resnapshotApplied, resnapshotTransient) = await ExecuteBootstrapResnapshotAsync(branchId, ct);
-                return new PullCycleOutcome(pagesApplied, resnapshotApplied, resnapshotTransient);
+                var (resnapshotApplied, resnapshotTransient, resnapshotAuthFailed) = await ExecuteBootstrapResnapshotAsync(branchId, ct);
+                return new PullCycleOutcome(pagesApplied, resnapshotApplied, resnapshotTransient, resnapshotAuthFailed);
             }
 
             if (!responsePage.HasMore)
@@ -580,6 +702,24 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
         var jitterSeconds = normalizedJitter * maxJitterSeconds;
 
         return TimeSpan.FromSeconds(exponentialSeconds + jitterSeconds);
+    }
+
+    /// <summary>
+    /// Computes bounded exponential backoff for persistent HTTP <c>401 Unauthorized</c> responses
+    /// (<c>60s</c> -> capped at <c>300s</c>) without conflating auth failures with transient network faults.
+    /// </summary>
+    public TimeSpan ComputeAuthFailureBackoffDelay(int consecutiveAuthFailures)
+    {
+        if (consecutiveAuthFailures <= 0)
+        {
+            return _options.GetEffectiveAuthFailureBaseBackoff();
+        }
+
+        var baseSeconds = _options.GetEffectiveAuthFailureBaseBackoff().TotalSeconds;
+        var maxSeconds = _options.GetEffectiveAuthFailureMaxBackoff().TotalSeconds;
+        var exponent = Math.Min(consecutiveAuthFailures - 1, 10);
+        var delaySeconds = Math.Min(baseSeconds * Math.Pow(2d, exponent), maxSeconds);
+        return TimeSpan.FromSeconds(delaySeconds);
     }
 
     private bool TryValidateConfiguration(
@@ -653,13 +793,245 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
         return true;
     }
 
-    private async Task<(Guid? OrganizationId, bool BootstrapApplied, bool HadTransientFailure)> DiscoverOrBootstrapOrganizationAsync(
+    private async Task TryProactiveCredentialRefreshAsync(CancellationToken ct)
+    {
+        // Static Sync:EnrollmentToken overrides dynamic state; never attempt sliding refresh.
+        if (!string.IsNullOrWhiteSpace(_options.EnrollmentToken) || _stateStore is null)
+        {
+            return;
+        }
+
+        var state = _stateStore.GetCurrentState();
+        if (state is null || !state.CredentialExpiresAt.HasValue)
+        {
+            return;
+        }
+
+        var now = _dateTimeProvider.UtcNow;
+        var expiresAt = state.CredentialExpiresAt.Value;
+        var remaining = expiresAt - now;
+        if (remaining <= TimeSpan.Zero)
+        {
+            // Already expired; allow data sync to detect 401 and trip the circuit breaker cleanly.
+            return;
+        }
+
+        // Compute total lifetime strictly against CredentialIssuedAtUtc (never EnrolledAtUtc, which would
+        // cause an infinite refresh loop every cycle once enrollment age exceeds TTL).
+        var totalLifetime = state.CredentialIssuedAtUtc.HasValue && expiresAt > state.CredentialIssuedAtUtc.Value
+            ? expiresAt - state.CredentialIssuedAtUtc.Value
+            : _options.GetEffectiveRuntimeCredentialLifetime();
+
+        var refreshWindowThreshold = TimeSpan.FromTicks((long)(totalLifetime.Ticks * _options.GetEffectiveRefreshWindowRatio()));
+        if (remaining > refreshWindowThreshold)
+        {
+            return;
+        }
+
+        if (!_pendingRefreshAttempt.HasValue || _pendingRefreshAttempt.Value.CredentialExpiresAt != expiresAt)
+        {
+            _pendingRefreshAttempt = (expiresAt, $"refresh-{state.BranchId:N}-{Guid.NewGuid():N}");
+        }
+
+        var idempotencyKey = _pendingRefreshAttempt.Value.IdempotencyKey;
+
+        CloudSyncHttpResult<RefreshBranchCredentialResponse> refreshResult;
+        using (var httpScope = _scopeFactory.CreateScope())
+        {
+            var cloudClient = httpScope.ServiceProvider.GetRequiredService<ICloudSyncHttpClient>();
+            refreshResult = await cloudClient.RefreshCredentialAsync(idempotencyKey, traceparent: null, ct);
+        }
+
+        if (refreshResult is { IsSuccess: true, Value: not null })
+        {
+            var refreshed = refreshResult.Value;
+            await _stateStore.UpdateCredentialAsync(
+                refreshed.OrganizationId,
+                refreshed.BranchId,
+                refreshed.RuntimeCredential,
+                refreshed.IssuedAt,
+                refreshed.CredentialExpiresAt,
+                ct);
+            _runtimeMode.RefreshFromStore();
+            _pendingRefreshAttempt = null;
+            ClearAuthFailure();
+
+            _logger.LogInformation(
+                "Rotated BranchLocal runtime sync credential for branch {BranchId}. New expiry: {CredentialExpiresAt}.",
+                refreshed.BranchId,
+                refreshed.CredentialExpiresAt);
+            return;
+        }
+
+        // Refresh failure is a non-fatal warning while data calls may still succeed; do NOT trip _authFailed here.
+        _logger.LogWarning(
+            "Proactive BranchLocal runtime credential refresh failed for branch {BranchId}: {Failure}. Continuing with current credential.",
+            state.BranchId,
+            refreshResult is not null
+                ? FormatHttpFailure(refreshResult, "Cloud credential refresh failed")
+                : "null HTTP response");
+    }
+
+    private async Task<(int SyncedCount, bool AuthFailed)> PollParkedOperationsStatusAsync(
+        Guid organizationId,
+        Guid branchId,
+        bool forcePoll,
+        CancellationToken ct)
+    {
+        var now = _dateTimeProvider.UtcNow;
+        var pollInterval = _options.GetEffectiveConflictReprobeInterval();
+        if (!forcePoll && _lastParkedStatusPollAtUtc.HasValue && now - _lastParkedStatusPollAtUtc.Value < pollInterval)
+        {
+            return (0, false);
+        }
+
+        IReadOnlyList<Guid> parkedOperationIds;
+        using (var readScope = _scopeFactory.CreateScope())
+        {
+            var tenantContext = readScope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var unitOfWork = readScope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var outboxRepository = readScope.ServiceProvider.GetRequiredService<ISyncOutboxRepository>();
+
+            tenantContext.SetTenant(organizationId);
+            await unitOfWork.BeginTransactionAsync(ct);
+            try
+            {
+                parkedOperationIds = await outboxRepository.GetParkedOperationIdsAsync(organizationId, branchId, ct);
+            }
+            finally
+            {
+                await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            }
+        }
+
+        if (parkedOperationIds.Count == 0)
+        {
+            return (0, false);
+        }
+
+        _lastParkedStatusPollAtUtc = now;
+
+        var resolvedToSyncedIds = new List<Guid>();
+        foreach (var chunk in parkedOperationIds.Chunk(StatusLookupChunkSize))
+        {
+            CloudSyncHttpResult<SyncOperationsStatusResponse> statusResult;
+            using (var httpScope = _scopeFactory.CreateScope())
+            {
+                var cloudClient = httpScope.ServiceProvider.GetRequiredService<ICloudSyncHttpClient>();
+                statusResult = await cloudClient.GetOperationsStatusAsync(branchId, chunk, traceparent: null, ct);
+            }
+
+            if (statusResult is null)
+            {
+                _logger.LogWarning(
+                    "Parked operation status poll returned null for branch {BranchId}.",
+                    branchId);
+                break;
+            }
+
+            if (statusResult.IsAuthFailure)
+            {
+                RecordAuthFailure(statusResult.ErrorCode);
+                return (0, true);
+            }
+
+            if (!statusResult.IsSuccess || statusResult.Value?.Operations is null)
+            {
+                _logger.LogWarning(
+                    "Parked operation status poll failed for branch {BranchId}: {Failure}.",
+                    branchId,
+                    FormatHttpFailure(statusResult, "Cloud operation status lookup failed"));
+                break;
+            }
+
+            ClearAuthFailure();
+            foreach (var item in statusResult.Value.Operations)
+            {
+                if (item.Status is SyncOperationStatusLookupOutcome.APPLIED or SyncOperationStatusLookupOutcome.DISCARDED)
+                {
+                    resolvedToSyncedIds.Add(item.OperationId);
+                }
+            }
+        }
+
+        if (resolvedToSyncedIds.Count == 0)
+        {
+            return (0, false);
+        }
+
+        var syncedCount = 0;
+        using (var writeScope = _scopeFactory.CreateScope())
+        {
+            var tenantContext = writeScope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var unitOfWork = writeScope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var outboxRepository = writeScope.ServiceProvider.GetRequiredService<ISyncOutboxRepository>();
+
+            tenantContext.SetTenant(organizationId);
+            await unitOfWork.BeginTransactionAsync(ct);
+            try
+            {
+                var trackedEntries = await outboxRepository.GetByIdsAsync(organizationId, resolvedToSyncedIds, ct);
+                var updatedAt = _dateTimeProvider.UtcNow;
+                var modifiedEntries = new List<SyncOutbox>(trackedEntries.Count);
+
+                foreach (var entry in trackedEntries)
+                {
+                    if (!entry.SyncedAt.HasValue)
+                    {
+                        entry.MarkSynced(updatedAt);
+                        modifiedEntries.Add(entry);
+                        syncedCount++;
+                    }
+                }
+
+                if (modifiedEntries.Count > 0)
+                {
+                    await outboxRepository.UpdateRangeAsync(modifiedEntries, ct);
+                    await unitOfWork.CommitTransactionAsync(ct);
+                }
+                else
+                {
+                    await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                }
+            }
+            catch
+            {
+                await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                throw;
+            }
+        }
+
+        return (syncedCount, false);
+    }
+
+    private void RecordAuthFailure(string? errorCode)
+    {
+        _authFailed = true;
+        _consecutiveAuthFailures++;
+        _lastSyncErrorCode = string.IsNullOrWhiteSpace(errorCode) ? AuthFailedDefaultCode : errorCode.Trim();
+        _lastSyncErrorMessage = AuthFailedUserMessage;
+
+        _logger.LogWarning(
+            "BranchLocal sync credential rejected by Cloud (HTTP 401, code={ErrorCode}, consecutive={ConsecutiveAuthFailures}). Circuit breaker active.",
+            _lastSyncErrorCode,
+            _consecutiveAuthFailures);
+    }
+
+    private void ClearAuthFailure()
+    {
+        _authFailed = false;
+        _consecutiveAuthFailures = 0;
+        _lastSyncErrorCode = null;
+        _lastSyncErrorMessage = null;
+    }
+
+    private async Task<(Guid? OrganizationId, bool BootstrapApplied, bool HadTransientFailure, bool AuthFailed)> DiscoverOrBootstrapOrganizationAsync(
         Guid branchId,
         CancellationToken ct)
     {
         if (_localBranchVerified && _discoveredOrganizationId.HasValue)
         {
-            return (_discoveredOrganizationId, false, false);
+            return (_discoveredOrganizationId, false, false, false);
         }
 
         var knownOrganizationId = _options.OrganizationId.HasValue && _options.OrganizationId.Value != Guid.Empty
@@ -695,7 +1067,7 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
                         {
                             _discoveredOrganizationId = configuredOrganizationId;
                             _localBranchVerified = true;
-                            return (_discoveredOrganizationId, false, false);
+                            return (_discoveredOrganizationId, false, false, false);
                         }
                     }
                     finally
@@ -705,11 +1077,13 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
                 }
             }
 
-            var (configuredBootstrapApplied, configuredTransientFailure) = await ExecuteBootstrapResnapshotAsync(branchId, ct);
+            var (configuredBootstrapApplied, configuredTransientFailure, configuredAuthFailed) =
+                await ExecuteBootstrapResnapshotAsync(branchId, ct);
             return (
                 configuredBootstrapApplied ? _discoveredOrganizationId : null,
                 configuredBootstrapApplied,
-                configuredTransientFailure);
+                configuredTransientFailure,
+                configuredAuthFailed);
         }
 
         // Short read-only system-bypass lookup strictly to discover the local branch's OrganizationId.
@@ -736,7 +1110,7 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
                     {
                         _discoveredOrganizationId = organizationId.Value;
                         _localBranchVerified = true;
-                        return (_discoveredOrganizationId, false, false);
+                        return (_discoveredOrganizationId, false, false, false);
                     }
                 }
                 finally
@@ -747,11 +1121,11 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
         }
 
         // Local database does not contain the enrolled branch yet; run initial bootstrap to establish OrganizationId + master data.
-        var (bootstrapApplied, hadTransientFailure) = await ExecuteBootstrapResnapshotAsync(branchId, ct);
-        return (bootstrapApplied ? _discoveredOrganizationId : null, bootstrapApplied, hadTransientFailure);
+        var (bootstrapApplied, hadTransientFailure, bootstrapAuthFailed) = await ExecuteBootstrapResnapshotAsync(branchId, ct);
+        return (bootstrapApplied ? _discoveredOrganizationId : null, bootstrapApplied, hadTransientFailure, bootstrapAuthFailed);
     }
 
-    private async Task<(bool BootstrapApplied, bool HadTransientFailure)> ExecuteBootstrapResnapshotAsync(
+    private async Task<(bool BootstrapApplied, bool HadTransientFailure, bool AuthFailed)> ExecuteBootstrapResnapshotAsync(
         Guid branchId,
         CancellationToken ct)
     {
@@ -764,16 +1138,23 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
 
         if (!bootstrapResult.IsSuccess || bootstrapResult.Value is null)
         {
+            if (bootstrapResult.IsAuthFailure)
+            {
+                RecordAuthFailure(bootstrapResult.ErrorCode);
+                return (false, false, true);
+            }
+
             if (bootstrapResult.IsTransientFailure)
             {
                 _consecutiveTransientFailures++;
-                return (false, true);
+                return (false, true, false);
             }
 
-            return (false, false);
+            return (false, false, false);
         }
 
         _consecutiveTransientFailures = 0;
+        ClearAuthFailure();
 
         using (var applyScope = _scopeFactory.CreateScope())
         {
@@ -781,9 +1162,9 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
             await applier.ApplyBootstrapAsync(bootstrapResult.Value, ct);
         }
 
-        // Reconcile local outbound queue state against Cloud's LastAppliedSequence so any operator
-        // retry/resolution that advanced Cloud's sequence unblocks a halted BranchLocal worker (GA-009).
-        await ReconcileSyncedOutboxFromCloudSequenceAsync(
+        // Reconcile local outbound queue state against Cloud's authoritative /operations/status endpoint
+        // (never blindly marking Parked rows as Synced solely from LastAppliedSequence).
+        var reconcileAuthFailed = await ReconcileSyncedOutboxFromCloudSequenceAsync(
             bootstrapResult.Value.OrganizationId,
             branchId,
             bootstrapResult.Value.Cursors.LastAppliedSequence,
@@ -802,10 +1183,10 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
 
         _discoveredOrganizationId = bootstrapResult.Value.OrganizationId;
         _localBranchVerified = true;
-        return (true, false);
+        return (true, false, reconcileAuthFailed);
     }
 
-    private async Task<bool> TryRecoverHaltedConflictAsync(
+    private async Task<(bool Recovered, bool AuthFailed)> TryRecoverHaltedConflictAsync(
         Guid organizationId,
         Guid branchId,
         CancellationToken ct)
@@ -832,24 +1213,24 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
             }
         }
 
-        if (haltedEntry is null || haltedEntry.SyncedAt.HasValue)
+        if (haltedEntry is null || haltedEntry.SyncedAt.HasValue || haltedEntry.ParkedAt.HasValue)
         {
             _haltedConflictOperationId = null;
             _lastConflictProbeAtUtc = null;
-            return true;
+            return (true, false);
         }
 
         var now = _dateTimeProvider.UtcNow;
         var reprobeInterval = _options.GetEffectiveConflictReprobeInterval();
         if (_lastConflictProbeAtUtc.HasValue && now - _lastConflictProbeAtUtc.Value < reprobeInterval)
         {
-            return false;
+            return (false, false);
         }
 
         _lastConflictProbeAtUtc = now;
 
         // Re-probe ONLY the single halted head operation; Cloud deduplicates by OperationId and returns
-        // ALREADY_APPLIED once a Cloud operator /retry has succeeded (GA-009).
+        // ALREADY_APPLIED, DISCARDED, or PARKED once resolved or auto-parked on Cloud (GA-009).
         var singleRequest = new SyncOperationBatchRequest(
             OrganizationId: organizationId,
             BranchId: branchId,
@@ -874,16 +1255,75 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
 
         if (!probeResponse.IsSuccess || probeResponse.Value?.Results is null)
         {
-            return false;
+            if (probeResponse.IsAuthFailure)
+            {
+                RecordAuthFailure(probeResponse.ErrorCode);
+                return (false, true);
+            }
+
+            return (false, false);
         }
+
+        ClearAuthFailure();
 
         var probeOutcome = probeResponse.Value.Results
             .FirstOrDefault(r => r.OperationId == haltedOperationId);
 
-        if (probeOutcome is null
-            || probeOutcome.Status is not (SyncDeliveryOutcome.APPLIED or SyncDeliveryOutcome.ALREADY_APPLIED or SyncDeliveryOutcome.DISCARDED))
+        if (probeOutcome is null)
         {
-            return false;
+            return (false, false);
+        }
+
+        if (probeOutcome.Status == SyncDeliveryOutcome.PARKED)
+        {
+            using (var writeScope = _scopeFactory.CreateScope())
+            {
+                var tenantContext = writeScope.ServiceProvider.GetRequiredService<ITenantContext>();
+                var unitOfWork = writeScope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+                var outboxRepository = writeScope.ServiceProvider.GetRequiredService<ISyncOutboxRepository>();
+
+                tenantContext.SetTenant(organizationId);
+                await unitOfWork.BeginTransactionAsync(ct);
+                try
+                {
+                    var trackedEntries = await outboxRepository.GetByIdsAsync(organizationId, [haltedOperationId], ct);
+                    if (trackedEntries.Count > 0)
+                    {
+                        var parkedReason = FormatOperationConflict(probeOutcome);
+                        var parkedAt = _dateTimeProvider.UtcNow;
+                        foreach (var entry in trackedEntries)
+                        {
+                            if (!entry.SyncedAt.HasValue)
+                            {
+                                entry.MarkParked(parkedAt, parkedReason);
+                            }
+                        }
+
+                        await outboxRepository.UpdateRangeAsync(trackedEntries, ct);
+                    }
+
+                    await unitOfWork.CommitTransactionAsync(ct);
+                }
+                catch
+                {
+                    await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    throw;
+                }
+            }
+
+            _haltedConflictOperationId = null;
+            _lastConflictProbeAtUtc = null;
+            _logger.LogInformation(
+                "Halted sync operation {OperationId} for branch {BranchId} is now PARKED on Cloud; resuming outbound queue for disjoint operations.",
+                haltedOperationId,
+                branchId);
+
+            return (true, false);
+        }
+
+        if (probeOutcome.Status is not (SyncDeliveryOutcome.APPLIED or SyncDeliveryOutcome.ALREADY_APPLIED or SyncDeliveryOutcome.DISCARDED))
+        {
+            return (false, false);
         }
 
         using (var writeScope = _scopeFactory.CreateScope())
@@ -924,10 +1364,10 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
             branchId,
             probeOutcome.Status);
 
-        return true;
+        return (true, false);
     }
 
-    private async Task ReconcileSyncedOutboxFromCloudSequenceAsync(
+    private async Task<bool> ReconcileSyncedOutboxFromCloudSequenceAsync(
         Guid organizationId,
         Guid branchId,
         long cloudLastAppliedSequence,
@@ -935,66 +1375,160 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
     {
         if (cloudLastAppliedSequence <= 0)
         {
-            return;
+            return false;
         }
 
-        var syncedHalted = false;
+        // Step 1: Discover local unsynced rows at or below Cloud's LastAppliedSequence without mutating yet.
+        List<Guid> candidateOperationIds;
+        using (var readScope = _scopeFactory.CreateScope())
+        {
+            var tenantContext = readScope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var unitOfWork = readScope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var dbContext = readScope.ServiceProvider.GetService<PharmacyDbContext>();
+
+            if (dbContext is null)
+            {
+                return false;
+            }
+
+            tenantContext.SetTenant(organizationId);
+            await unitOfWork.BeginTransactionAsync(ct);
+            try
+            {
+                candidateOperationIds = await dbContext.SyncOutboxes
+                    .AsNoTracking()
+                    .Where(entry => entry.OrganizationId == organizationId
+                                 && entry.BranchId == branchId
+                                 && entry.SyncedAt == null
+                                 && entry.BranchSequence <= cloudLastAppliedSequence)
+                    .OrderBy(entry => entry.BranchSequence)
+                    .Select(entry => entry.OperationId)
+                    .ToListAsync(ct);
+            }
+            finally
+            {
+                await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            }
+        }
+
+        if (candidateOperationIds.Count == 0)
+        {
+            return false;
+        }
+
+        // Step 2: Query Cloud's authoritative GET /api/v1/sync/operations/status (chunked <= 100 IDs/call)
+        // so PARKED operations are NEVER silently marked SyncedAt simply because LastAppliedSequence advanced.
+        var authoritativeStatuses = new Dictionary<Guid, SyncOperationStatusLookupOutcome>(candidateOperationIds.Count);
+        foreach (var chunk in candidateOperationIds.Chunk(StatusLookupChunkSize))
+        {
+            CloudSyncHttpResult<SyncOperationsStatusResponse> statusResult;
+            using (var httpScope = _scopeFactory.CreateScope())
+            {
+                var cloudClient = httpScope.ServiceProvider.GetRequiredService<ICloudSyncHttpClient>();
+                statusResult = await cloudClient.GetOperationsStatusAsync(branchId, chunk, traceparent: null, ct);
+            }
+
+            if (statusResult is null)
+            {
+                _logger.LogWarning(
+                    "Skipping sequence-based outbox reconciliation for branch {BranchId} because Cloud operation status lookup returned null.",
+                    branchId);
+                return false;
+            }
+
+            if (statusResult.IsAuthFailure)
+            {
+                RecordAuthFailure(statusResult.ErrorCode);
+                return true;
+            }
+
+            if (!statusResult.IsSuccess || statusResult.Value?.Operations is null)
+            {
+                _logger.LogWarning(
+                    "Skipping sequence-based outbox reconciliation for branch {BranchId} because authoritative Cloud status lookup failed: {Failure}.",
+                    branchId,
+                    FormatHttpFailure(statusResult, "Cloud operation status lookup failed"));
+                return false;
+            }
+
+            foreach (var item in statusResult.Value.Operations)
+            {
+                authoritativeStatuses[item.OperationId] = item.Status;
+            }
+        }
+
+        // Step 3: Apply authoritative Cloud statuses locally.
+        var unblockedHalted = false;
         using (var writeScope = _scopeFactory.CreateScope())
         {
             var tenantContext = writeScope.ServiceProvider.GetRequiredService<ITenantContext>();
             var unitOfWork = writeScope.ServiceProvider.GetRequiredService<IUnitOfWork>();
             var outboxRepository = writeScope.ServiceProvider.GetRequiredService<ISyncOutboxRepository>();
-            var dbContext = writeScope.ServiceProvider.GetService<PharmacyDbContext>();
 
-            if (dbContext is not null)
+            tenantContext.SetTenant(organizationId);
+            await unitOfWork.BeginTransactionAsync(ct);
+            try
             {
-                tenantContext.SetTenant(organizationId);
-                await unitOfWork.BeginTransactionAsync(ct);
-                try
-                {
-                    var now = _dateTimeProvider.UtcNow;
-                    var newlySynced = await dbContext.SyncOutboxes
-                        .Where(entry => entry.OrganizationId == organizationId
-                                     && entry.BranchId == branchId
-                                     && entry.SyncedAt == null
-                                     && entry.BranchSequence <= cloudLastAppliedSequence)
-                        .ToListAsync(ct);
+                var trackedEntries = await outboxRepository.GetByIdsAsync(organizationId, candidateOperationIds, ct);
+                var now = _dateTimeProvider.UtcNow;
+                var modifiedEntries = new List<SyncOutbox>(trackedEntries.Count);
 
-                    foreach (var entry in newlySynced)
+                foreach (var entry in trackedEntries)
+                {
+                    if (entry.SyncedAt.HasValue
+                        || !authoritativeStatuses.TryGetValue(entry.OperationId, out var cloudStatus))
+                    {
+                        continue;
+                    }
+
+                    if (cloudStatus is SyncOperationStatusLookupOutcome.APPLIED or SyncOperationStatusLookupOutcome.DISCARDED)
                     {
                         entry.MarkSynced(now);
+                        modifiedEntries.Add(entry);
                         if (_haltedConflictOperationId.HasValue && entry.OperationId == _haltedConflictOperationId.Value)
                         {
-                            syncedHalted = true;
+                            unblockedHalted = true;
                         }
                     }
-
-                    if (newlySynced.Count > 0)
+                    else if (cloudStatus == SyncOperationStatusLookupOutcome.PARKED)
                     {
-                        await outboxRepository.UpdateRangeAsync(newlySynced, ct);
-                        await unitOfWork.CommitTransactionAsync(ct);
+                        entry.MarkParked(now, "PARKED: Operation is parked on Cloud awaiting admin resolution.");
+                        modifiedEntries.Add(entry);
+                        if (_haltedConflictOperationId.HasValue && entry.OperationId == _haltedConflictOperationId.Value)
+                        {
+                            unblockedHalted = true;
+                        }
                     }
-                    else
-                    {
-                        await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-                    }
+                    // CONFLICT / FAILED / NOT_FOUND stay pending untouched.
                 }
-                catch
+
+                if (modifiedEntries.Count > 0)
+                {
+                    await outboxRepository.UpdateRangeAsync(modifiedEntries, ct);
+                    await unitOfWork.CommitTransactionAsync(ct);
+                }
+                else
                 {
                     await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-                    throw;
                 }
+            }
+            catch
+            {
+                await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                throw;
             }
         }
 
-        if (syncedHalted || (_haltedConflictOperationId.HasValue && await IsHaltedOperationSyncedAsync(organizationId, _haltedConflictOperationId.Value, ct)))
+        if (unblockedHalted || (_haltedConflictOperationId.HasValue && await IsHaltedOperationResolvedOrParkedAsync(organizationId, _haltedConflictOperationId.Value, ct)))
         {
             _haltedConflictOperationId = null;
             _lastConflictProbeAtUtc = null;
         }
+
+        return false;
     }
 
-    private async Task<bool> IsHaltedOperationSyncedAsync(Guid organizationId, Guid operationId, CancellationToken ct)
+    private async Task<bool> IsHaltedOperationResolvedOrParkedAsync(Guid organizationId, Guid operationId, CancellationToken ct)
     {
         using var scope = _scopeFactory.CreateScope();
         var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
@@ -1006,7 +1540,8 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
         try
         {
             var entries = await outboxRepository.GetByIdsAsync(organizationId, [operationId], ct);
-            return entries.FirstOrDefault()?.SyncedAt is not null;
+            var entry = entries.FirstOrDefault();
+            return entry is not null && (entry.SyncedAt.HasValue || entry.ParkedAt.HasValue);
         }
         finally
         {
@@ -1081,7 +1616,7 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
         return $"{statusPart}{codePart}: {messagePart}";
     }
 
-    public sealed record PushCycleOutcome(int SyncedOperationsCount, bool ConflictHalted, bool HadTransientFailure);
+    public sealed record PushCycleOutcome(int SyncedOperationsCount, bool ConflictHalted, bool HadTransientFailure, bool AuthFailed = false);
 
-    public sealed record PullCycleOutcome(int PullPagesApplied, bool BootstrapApplied, bool HadTransientFailure);
+    public sealed record PullCycleOutcome(int PullPagesApplied, bool BootstrapApplied, bool HadTransientFailure, bool AuthFailed = false);
 }

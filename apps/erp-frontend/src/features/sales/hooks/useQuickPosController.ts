@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
-import { formatApiErrorMessage } from '../../../lib/api/errorFormatting';
+import { ApiClientError } from '../../../lib/api/client';
+import {
+  type ErrorFeedback,
+  formatFriendlyApiErrorMessage,
+  getApiErrorTitle,
+  getServerSupportTraceId,
+  isTechnicalProtocolField,
+} from '../../../lib/api/errorFormatting';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
 import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
 import { toast } from '../../../lib/toast';
@@ -96,6 +103,24 @@ function buildCartItemFromProduct(
   };
 }
 
+function buildQuickPosErrorFeedback(
+  error: unknown,
+  fallbackMessage: string,
+  fallbackTitle = 'Action needed'
+): ErrorFeedback {
+  const details =
+    error instanceof ApiClientError
+      ? error.details
+          .filter((detail) => !isTechnicalProtocolField(detail.field))
+          .map((detail) => detail.issue)
+      : undefined;
+  return {
+    title: getApiErrorTitle(error, fallbackTitle),
+    message: formatFriendlyApiErrorMessage(error, fallbackMessage, details),
+    supportRef: getServerSupportTraceId(error),
+  };
+}
+
 export function useQuickPosController({
   userId,
   organizationId,
@@ -134,7 +159,7 @@ export function useQuickPosController({
   const [scanBadges, setScanBadges] = useState<
     ReadonlyMap<string, PosScanMetadata>
   >(() => new Map());
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<ErrorFeedback | null>(null);
   const [lineShortages, setLineShortages] = useState<
     ReadonlyMap<number, string>
   >(() => new Map());
@@ -218,8 +243,14 @@ export function useQuickPosController({
             toast.success(`Added ${product.name}`);
             focusSearch();
           })
-          .catch(() => {
-            toast.error(`Unable to load selling units for ${product.name}.`);
+          .catch((error: unknown) => {
+            toast.error(
+              formatFriendlyApiErrorMessage(
+                error,
+                `Unable to load selling units for ${product.name}.`
+              ),
+              { supportRef: getServerSupportTraceId(error) }
+            );
           });
         return 'pending';
       }
@@ -276,7 +307,11 @@ export function useQuickPosController({
         toast.success(`Resumed held sale ${order.order_no}`);
         focusSearch();
       } catch (error: unknown) {
-        toast.error(formatApiErrorMessage(error, 'Unable to load held sale.'));
+        const feedback = buildQuickPosErrorFeedback(
+          error,
+          'Unable to load held sale.'
+        );
+        toast.error(feedback.message, { supportRef: feedback.supportRef });
       } finally {
         setIsResuming(false);
       }
@@ -318,9 +353,10 @@ export function useQuickPosController({
           entityId: currentDraft.sales_order_id,
         });
         if (pendingCheckout) {
-          setActionError(
-            `A previous payment for ${currentDraft.order_no} is still processing. Retry payment or check Sales & Returns before changing items.`
-          );
+          setActionError({
+            title: 'Payment still processing',
+            message: `A previous payment for ${currentDraft.order_no} is still processing. Retry payment or check Sales & Returns before changing items.`,
+          });
           return null;
         }
         const updated = await replaceLinesMutation.mutateAsync({
@@ -375,7 +411,11 @@ export function useQuickPosController({
       focusSearch();
     } catch (error: unknown) {
       setActionError(
-        formatApiErrorMessage(error, 'Unable to hold sale. Please try again.')
+        buildQuickPosErrorFeedback(
+          error,
+          'Unable to hold sale. Please try again.',
+          'Could not hold sale'
+        )
       );
     } finally {
       submittingRef.current = false;
@@ -436,7 +476,11 @@ export function useQuickPosController({
       toast.success(`Held sale ${draft.order_no} cancelled.`);
       handleKeepHeldAndClear();
     } catch (error: unknown) {
-      toast.error(formatApiErrorMessage(error, 'Unable to cancel held sale.'));
+      const feedback = buildQuickPosErrorFeedback(
+        error,
+        'Unable to cancel held sale.'
+      );
+      toast.error(feedback.message, { supportRef: feedback.supportRef });
     } finally {
       submittingRef.current = false;
     }

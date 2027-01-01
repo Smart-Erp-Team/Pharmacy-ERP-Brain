@@ -15,11 +15,14 @@ export function LandingRuntimeComparisonGrid() {
         {RUNTIME_COMPARISON.map((column) => {
           const Icon = column.icon;
           return (
-            <Card key={column.title} className="flex h-full flex-col gap-4 p-6">
+            <Card
+              key={column.title}
+              className={`flex h-full flex-col gap-4 border-t-[3px] p-6 ${column.accentBorderClass}`}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
                   <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${column.iconTone}`}
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md ${column.iconTone}`}
                   >
                     <Icon
                       className="h-5 w-5"
@@ -28,7 +31,7 @@ export function LandingRuntimeComparisonGrid() {
                     />
                   </span>
                   <div>
-                    <h3 className="text-text text-base font-bold">
+                    <h3 className="text-text text-base font-semibold">
                       {column.title}
                     </h3>
                     <p className="text-text-secondary mt-0.5 text-sm">
@@ -41,7 +44,7 @@ export function LandingRuntimeComparisonGrid() {
                 </Badge>
               </div>
 
-              <ul className="border-border flex flex-col gap-2.5 border-t pt-4">
+              <ul className="border-border flex flex-col gap-3 border-t pt-4">
                 {column.points.map((point) => (
                   <li
                     key={point}
@@ -60,9 +63,9 @@ export function LandingRuntimeComparisonGrid() {
         })}
       </div>
 
-      <Card className="border-info/25 bg-info-soft/50 p-5 sm:p-6">
+      <Card className="border-l-info border-l-[3px] p-5 sm:p-6">
         <div className="flex items-start gap-3.5">
-          <span className="bg-info-soft text-info ring-info/20 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset">
+          <span className="bg-info-soft text-info flex h-10 w-10 shrink-0 items-center justify-center rounded-md">
             <FaqIcon
               className="h-5 w-5"
               strokeWidth={1.75}
@@ -70,10 +73,10 @@ export function LandingRuntimeComparisonGrid() {
             />
           </span>
           <div>
-            <h3 className="text-text text-[15px] font-bold">
+            <h3 className="text-text text-card-title">
               {OFFLINE_RESILIENCE_FAQ.title}
             </h3>
-            <p className="text-text-secondary mt-1.5 text-sm leading-relaxed sm:text-[15px]">
+            <p className="text-text-secondary mt-1.5 text-sm leading-relaxed">
               {OFFLINE_RESILIENCE_FAQ.description}
             </p>
           </div>

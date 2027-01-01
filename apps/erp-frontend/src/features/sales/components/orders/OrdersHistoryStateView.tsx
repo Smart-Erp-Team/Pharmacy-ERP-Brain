@@ -24,7 +24,12 @@ export function OrdersHistoryStateView({
 }: OrdersHistoryStateViewProps) {
   if (mode === 'loading') {
     return (
-      <div className="flex flex-col gap-2.5 p-4" aria-label="Loading orders">
+      <div
+        role="status"
+        aria-busy="true"
+        className="flex flex-col gap-2.5 p-4"
+        aria-label="Loading orders"
+      >
         {Array.from({ length: 5 }, (_, index) => (
           <Skeleton key={index} className="h-9 w-full" />
         ))}
@@ -46,15 +51,17 @@ export function OrdersHistoryStateView({
         >
           <div className="flex flex-col items-start gap-2">
             <p>{errorView.message}</p>
-            <Button
-              variant="secondary"
-              leadingIcon={
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              }
-              onClick={onRetry}
-            >
-              Retry
-            </Button>
+            {errorView.retryable ? (
+              <Button
+                variant="secondary"
+                leadingIcon={
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                }
+                onClick={onRetry}
+              >
+                Retry
+              </Button>
+            ) : null}
           </div>
         </Alert>
       </div>

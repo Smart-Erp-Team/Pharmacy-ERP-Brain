@@ -24,7 +24,8 @@
         "APPLIED",
         "CONFLICT",
         "FAILED",
-        "DISCARDED"
+        "DISCARDED",
+        "PARKED"
       ]
     },
     "SyncResultCode": {
@@ -42,7 +43,8 @@
         "ALREADY_APPLIED",
         "CONFLICT",
         "FAILED",
-        "DISCARDED"
+        "DISCARDED",
+        "PARKED"
       ]
     },
     "AuditActorType": {
@@ -3315,7 +3317,19 @@
         "CONFLICT",
         "DISCARDED",
         "FAILED",
-        "ALL"
+        "ALL",
+        "PARKED"
+      ],
+      "type": "string"
+    },
+    "SyncOperationStatusLookupOutcome": {
+      "enum": [
+        "APPLIED",
+        "DISCARDED",
+        "PARKED",
+        "CONFLICT",
+        "FAILED",
+        "NOT_FOUND"
       ],
       "type": "string"
     },
@@ -3655,6 +3669,343 @@
         },
         "note": {
           "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RefreshBranchCredentialResponse": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "branch_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "runtime_credential": {
+          "type": "string"
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "credential_expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SyncOperationStatusItemDto": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "branch_sequence": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "status": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/SyncOperationStatusLookupOutcome"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "SyncOperationsStatusResponse": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "branch_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SyncOperationStatusItemDto"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ParkSyncOperationRequest": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "allow_opaque_park": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SyncParkOperationResponse": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "branch_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "branch_sequence": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "processing_status": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/SyncProcessingStatus"
+            }
+          ]
+        },
+        "result_code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SyncResultCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "new_last_applied_sequence": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "parked_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "auto_parked": {
+          "type": "boolean"
+        },
+        "is_dependency_opaque": {
+          "type": "boolean"
+        },
+        "dependency_keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ReauthorizeLocalNodeRequest": {
+      "type": "object",
+      "required": [
+        "token"
+      ],
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cloud_base_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ReauthorizeLocalNodeResponse": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "branch_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "branch_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cloud_base_url": {
+          "type": "string"
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "credential_expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "auth_cleared": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "LocalNodeStatusDto": {
+      "type": "object",
+      "properties": {
+        "runtime_mode": {
+          "allOf": [
+            {
+              "$ref": "common.json#/$defs/ErpRuntimeMode"
+            }
+          ]
+        },
+        "is_enrolled": {
+          "type": "boolean"
+        },
+        "organization_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "branch_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "branch_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cloud_base_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_bootstrap_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "pending_outbox_count": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "credential_expires_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "auth_failed": {
+          "type": "boolean"
+        },
+        "last_sync_error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_sync_error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parked_outbox_count": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "conflict_halted": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "LocalNodeSyncNowResponse": {
+      "type": "object",
+      "properties": {
+        "executed": {
+          "type": "boolean"
+        },
+        "synced_operations_count": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "conflict_halted": {
+          "type": "boolean"
+        },
+        "pull_pages_applied": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "bootstrap_applied": {
+          "type": "boolean"
+        },
+        "had_transient_failure": {
+          "type": "boolean"
+        },
+        "pending_outbox_count": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "auth_failed": {
+          "type": "boolean"
+        },
+        "last_sync_error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_sync_error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parked_outbox_count": {
+          "type": "integer",
+          "format": "int32"
         }
       },
       "additionalProperties": false

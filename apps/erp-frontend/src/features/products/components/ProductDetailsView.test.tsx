@@ -14,6 +14,10 @@ import { http, HttpResponse } from 'msw';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+  brainHandlers,
+  resetMockBrainState,
+} from '../../../mocks/brainHandlers';
+import {
   branchHandlers,
   MOCK_BRANCH_IDS,
   resetMockBranches,
@@ -40,7 +44,11 @@ const PANADOL = INITIAL_PRODUCTS[1];
 const VITAMIN_D3 = INITIAL_PRODUCTS[2];
 const DISCONTINUED = INITIAL_PRODUCTS[3];
 
-const server = setupServer(...branchHandlers, ...productHandlers);
+const server = setupServer(
+  ...branchHandlers,
+  ...productHandlers,
+  ...brainHandlers
+);
 
 function requireInput(element: HTMLElement): HTMLInputElement {
   if (!(element instanceof HTMLInputElement)) {
@@ -95,6 +103,7 @@ beforeAll(() => server.listen());
 beforeEach(() => {
   resetMockBranches();
   resetMockCatalog();
+  resetMockBrainState();
   seedAuth();
 });
 
@@ -283,9 +292,12 @@ describe('ProductDetailsView', () => {
           onEditProduct={vi.fn()}
         />
       );
-      await screen.findByText('Could not load product');
+      await screen.findByText(
+        status === 403 ? 'Access denied' : 'Product not found'
+      );
       expect(screen.queryByText(AUGMENTIN.name)).toBeNull();
       expect(screen.queryByRole('button', { name: 'Edit product' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
       expect(screen.queryByText(/Support ref:/)).toBeNull();
     }
   );
@@ -309,7 +321,7 @@ describe('ProductDetailsView', () => {
     if (!row) throw Error('Missing UOM row');
     await user.click(within(row).getByRole('button', { name: 'Edit' }));
     const dialog = within(screen.getByRole('dialog'));
-    expect(dialog.getByText(/active supplier catalog default/i)).toBeDefined();
+    expect(dialog.getByText(/supplier order use/i)).toBeDefined();
     const input = requireInput(dialog.getByLabelText('Conversion factor'));
     await user.clear(input);
     await user.type(input, '36');
@@ -371,14 +383,14 @@ describe('ProductDetailsView', () => {
     });
 
     // Add sellable UOM -> validates price required when sellable, handles 409 duplicate code, then succeeds
-    await user.click(screen.getByRole('button', { name: 'Add UOM' }));
+    await user.click(screen.getByRole('button', { name: 'Add unit' }));
     const addDialog = screen.getByRole('dialog');
     expect(
-      within(addDialog).getByText(/Additional UOM \(non-base\)/i)
+      within(addDialog).getByText(/Additional unit \(non-base\)/i)
     ).toBeDefined();
 
     await user.click(
-      within(addDialog).getByRole('button', { name: 'Add UOM' })
+      within(addDialog).getByRole('button', { name: 'Add unit' })
     );
     expect(
       await within(addDialog).findByText('UOM code is required')
@@ -388,7 +400,7 @@ describe('ProductDetailsView', () => {
     ).toBeDefined();
     expect(within(addDialog).getByText('Pack size is required')).toBeDefined();
 
-    await user.type(within(addDialog).getByLabelText('UOM code'), 'BOX');
+    await user.type(within(addDialog).getByLabelText('Unit code'), 'BOX');
     await user.type(
       within(addDialog).getByLabelText('Display name'),
       'Duplicate Box'
@@ -401,7 +413,7 @@ describe('ProductDetailsView', () => {
       within(addDialog).getByRole('switch', { name: 'Sellable' })
     );
     await user.click(
-      within(addDialog).getByRole('button', { name: 'Add UOM' })
+      within(addDialog).getByRole('button', { name: 'Add unit' })
     );
     expect(
       await within(addDialog).findByText(
@@ -414,7 +426,7 @@ describe('ProductDetailsView', () => {
       '1350'
     );
     await user.click(
-      within(addDialog).getByRole('button', { name: 'Add UOM' })
+      within(addDialog).getByRole('button', { name: 'Add unit' })
     );
     expect(
       await within(addDialog).findByText(
@@ -422,7 +434,7 @@ describe('ProductDetailsView', () => {
       )
     ).toBeDefined();
 
-    const codeInput = within(addDialog).getByLabelText('UOM code');
+    const codeInput = within(addDialog).getByLabelText('Unit code');
     await user.clear(codeInput);
     await user.type(codeInput, 'CARTON');
     const nameInput = within(addDialog).getByLabelText('Display name');
@@ -435,7 +447,7 @@ describe('ProductDetailsView', () => {
       within(addDialog).getByRole('switch', { name: 'Purchasable' })
     );
     await user.click(
-      within(addDialog).getByRole('button', { name: 'Add UOM' })
+      within(addDialog).getByRole('button', { name: 'Add unit' })
     );
 
     await waitFor(() => {
@@ -452,10 +464,10 @@ describe('ProductDetailsView', () => {
     const editDialog = screen.getByRole('dialog');
     expect(
       within(editDialog).getByText(
-        /The server may lock this unit after inventory or sales use/i
+        /This unit may be locked after inventory, sales, or supplier order use/i
       )
     ).toBeDefined();
-    expect(within(editDialog).queryByLabelText('UOM code')).toBeNull();
+    expect(within(editDialog).queryByLabelText('Unit code')).toBeNull();
     const editConversionInput = requireInput(
       within(editDialog).getByLabelText('Conversion factor')
     );
@@ -585,9 +597,9 @@ describe('ProductDetailsView', () => {
     );
 
     expect(
-      screen.getByText('UOM changes require the Cloud deployment')
+      screen.getByText('Unit changes can only be made from Central Office.')
     ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Add UOM' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add unit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(
       screen
@@ -656,7 +668,7 @@ describe('ProductDetailsView', () => {
       screen.queryByRole('button', { name: 'Save reorder rule' })
     ).toBeNull();
     expect(
-      screen.getByText(/Read-only access — reorder configuration writes/i)
+      screen.getByText(/Read-only access — editing reorder levels/i)
     ).toBeDefined();
 
     // 2. Admin on Cloud with activeBranchId=Alexandria defaults to MED-ALX (unconfigured rule)
@@ -741,9 +753,7 @@ describe('ProductDetailsView', () => {
     );
 
     expect(
-      screen.getByText(
-        'Reorder configuration writes require the Cloud deployment'
-      )
+      screen.getByText('Reorder levels can only be edited from Central Office.')
     ).toBeDefined();
     expect(
       screen.queryByRole('button', { name: 'Save reorder rule' })
@@ -827,8 +837,8 @@ describe('ProductDetailsView', () => {
     });
   });
 
-  it('hides the AI Demand Forecast tab from ProductDetailsView', () => {
-    renderWithProviders(
+  it('shows the Demand Forecast tab for Cloud Admin and Pharmacist and hides it for Cashier and BranchLocal', () => {
+    const adminRender = renderWithProviders(
       <ProductDetailsView
         productId={AUGMENTIN.product_id}
         initialProduct={AUGMENTIN}
@@ -837,14 +847,63 @@ describe('ProductDetailsView', () => {
       />
     );
 
-    expect(
-      screen.queryByRole('tab', { name: 'AI Demand Forecast' })
-    ).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Demand Forecast' })).toBeDefined();
     expect(
       screen.getByRole('tab', { name: 'Product Information' })
     ).toBeDefined();
     expect(screen.getByRole('tab', { name: 'Units & Pricing' })).toBeDefined();
     expect(screen.getByRole('tab', { name: 'Reorder Levels' })).toBeDefined();
+    adminRender.unmount();
+
+    seedAuth({
+      role: 'Pharmacist',
+      branch_scope: 'ASSIGNED',
+      branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN],
+      scopes: ['inventory:read', 'inventory:write'],
+      runtime_mode: 'Cloud',
+    });
+    const pharmacistRender = renderWithProviders(
+      <ProductDetailsView
+        productId={AUGMENTIN.product_id}
+        initialProduct={AUGMENTIN}
+        categories={INITIAL_CATEGORIES}
+        onBack={() => undefined}
+      />
+    );
+    expect(screen.getByRole('tab', { name: 'Demand Forecast' })).toBeDefined();
+    pharmacistRender.unmount();
+
+    seedAuth({
+      role: 'Cashier',
+      branch_scope: 'ASSIGNED',
+      branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN],
+      scopes: ['inventory:read', 'sales:read', 'sales:write'],
+      runtime_mode: 'Cloud',
+    });
+    const cashierRender = renderWithProviders(
+      <ProductDetailsView
+        productId={AUGMENTIN.product_id}
+        initialProduct={AUGMENTIN}
+        categories={INITIAL_CATEGORIES}
+        onBack={() => undefined}
+      />
+    );
+    expect(screen.queryByRole('tab', { name: 'Demand Forecast' })).toBeNull();
+    cashierRender.unmount();
+
+    seedAuth({
+      role: 'Admin',
+      runtime_mode: 'BranchLocal',
+    });
+    renderWithProviders(
+      <ProductDetailsView
+        productId={AUGMENTIN.product_id}
+        initialProduct={AUGMENTIN}
+        categories={INITIAL_CATEGORIES}
+        onBack={() => undefined}
+      />
+    );
+    expect(screen.queryByRole('tab', { name: 'Demand Forecast' })).toBeNull();
   });
 
   it('handles UOM query retry, base UOM edit restrictions, and BranchReorder error retry + 422 mapping', async () => {
@@ -937,7 +996,7 @@ describe('ProductDetailsView', () => {
     expect(baseConversionInput.value).toBe('1');
     expect(
       within(editBaseDialog)
-        .getByRole('switch', { name: 'Active UOM' })
+        .getByRole('switch', { name: 'Active unit' })
         .hasAttribute('disabled')
     ).toBe(true);
     const priceInput = within(editBaseDialog).getByLabelText(
@@ -1097,7 +1156,7 @@ describe('ProductDetailsView', () => {
     await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     expect(await screen.findByText('No units of measure found')).toBeDefined();
 
-    await user.click(screen.getAllByRole('button', { name: 'Add UOM' })[0]);
+    await user.click(screen.getAllByRole('button', { name: 'Add unit' })[0]);
     const createDialog = screen.getByRole('dialog');
     const baseToggle = within(createDialog).getByRole('switch', {
       name: 'Base unit',
@@ -1138,14 +1197,14 @@ describe('ProductDetailsView', () => {
       )
     );
 
-    await user.type(within(createDialog).getByLabelText('UOM code'), 'TAB');
+    await user.type(within(createDialog).getByLabelText('Unit code'), 'TAB');
     await user.type(factorField, '1');
     await user.type(
       within(createDialog).getByLabelText('Display name'),
       'Tablet'
     );
     await user.click(
-      within(createDialog).getByRole('button', { name: 'Add UOM' })
+      within(createDialog).getByRole('button', { name: 'Add unit' })
     );
     expect(
       await within(createDialog).findByText('Sellable flag blocked')
@@ -1391,14 +1450,14 @@ describe('ProductDetailsView', () => {
     await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     await screen.findByText('Old Pack');
 
-    await user.click(screen.getByRole('button', { name: 'Add UOM' }));
+    await user.click(screen.getByRole('button', { name: 'Add unit' }));
     const dialog = within(await screen.findByRole('dialog'));
-    const codeInput = dialog.getByLabelText('UOM code');
+    const codeInput = dialog.getByLabelText('Unit code');
     await user.type(codeInput, 'tab');
     await user.type(dialog.getByLabelText('Display name'), 'Duplicate Tab');
     await user.type(dialog.getByLabelText('Conversion factor'), '1');
     await user.type(dialog.getByLabelText('Sale unit price (EGP)'), '10');
-    await user.click(dialog.getByRole('button', { name: 'Add UOM' }));
+    await user.click(dialog.getByRole('button', { name: 'Add unit' }));
 
     expect(
       await dialog.findByText('UOM code "TAB" already exists for this product.')
@@ -1406,7 +1465,7 @@ describe('ProductDetailsView', () => {
 
     await user.clear(codeInput);
     await user.type(codeInput, 'pack');
-    await user.click(dialog.getByRole('button', { name: 'Add UOM' }));
+    await user.click(dialog.getByRole('button', { name: 'Add unit' }));
 
     expect(
       await dialog.findByText(

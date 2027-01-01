@@ -87,7 +87,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className="bg-sidebar/40 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-[2px]"
+      className="bg-sidebar/45 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-[2px]"
       onMouseDown={(event) => {
         if (!closeDisabled && event.target === event.currentTarget) {
           onClose();
@@ -102,14 +102,16 @@ export function Modal({
         tabIndex={-1}
         className={`border-border bg-surface flex max-h-[92vh] w-full ${widths[size]} flex-col rounded-lg border shadow-lg outline-none`}
       >
-        <header className="border-border flex items-start justify-between gap-4 border-b px-5 py-4">
+        <header className="border-border flex items-start justify-between gap-4 border-b px-6 py-4">
           <div className="flex items-start gap-3">
             {icon ? (
-              <span className="text-text-muted mt-0.5 shrink-0">{icon}</span>
+              <span className="text-text-secondary mt-0.5 shrink-0">
+                {icon}
+              </span>
             ) : null}
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-0.5">
               {eyebrow ? (
-                <span className="text-caption text-text-muted font-semibold tracking-wide uppercase">
+                <span className="text-micro text-text-muted font-semibold tracking-wider uppercase">
                   {eyebrow}
                 </span>
               ) : null}
@@ -123,16 +125,17 @@ export function Modal({
             disabled={closeDisabled}
             onClick={onClose}
             aria-label="Close dialog"
-            className="text-text-muted hover:text-text hover:bg-background focus-visible:ring-primary/40 inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
+            title="Close dialog"
+            className="text-text-muted hover:text-text hover:bg-background focus-visible:ring-primary/30 inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-sm transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
 
         {footer ? (
-          <footer className="bg-background/50 border-border flex items-center justify-end gap-2 rounded-b-lg border-t px-5 py-3">
+          <footer className="bg-background/50 border-border flex items-center justify-end gap-2.5 rounded-b-lg border-t px-6 py-3.5">
             {footer}
           </footer>
         ) : null}

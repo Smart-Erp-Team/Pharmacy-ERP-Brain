@@ -1,12 +1,9 @@
 import { useCallback } from 'react';
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
-import { Card, CardHeader } from '../../../components/ui/Card';
+import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
@@ -34,23 +31,22 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
   });
 
   const productsError = state.productsQuery.isError
-    ? formatApiErrorMessage(
-        state.productsQuery.error,
-        'Unable to load products.'
-      )
+    ? queryErrorFeedback(state.productsQuery.error, {
+        fallbackTitle: 'Could not load products',
+        fallbackMessage: 'Unable to load products.',
+      })
     : null;
 
   const categoriesError = state.categoriesQuery.isError
-    ? formatApiErrorMessage(
-        state.categoriesQuery.error,
-        'Unable to load categories.'
-      )
+    ? queryErrorFeedback(state.categoriesQuery.error, {
+        fallbackTitle: 'Could not load categories',
+        fallbackMessage: 'Unable to load categories.',
+      })
     : null;
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Catalog & Inventory"
         title="Products"
         description="Product catalog, units of measure, prices and the category tree."
         actions={
@@ -70,24 +66,23 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
       {!state.canWriteCatalog ? (
         <Alert variant="info" title="Read-only catalog">
           {state.isBranchLocal
-            ? 'Catalog changes require the Cloud deployment.'
+            ? 'Catalog changes can only be made from Central Office.'
             : 'Your account has read-only access to the product catalog.'}
         </Alert>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(350px,30%)] lg:items-start">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(260px,24%)] lg:items-start xl:grid-cols-[minmax(0,1fr)_280px]">
         <Card>
-          <CardHeader title="Product list" />
           <ProductsFilterBar
             searchTerm={state.searchTerm}
             selectedCategoryId={state.selectedCategoryId}
-            includeInactive={state.includeInactive}
+            statusFilter={state.statusFilter}
             categories={state.categories}
             hasActiveFilters={state.hasActiveFilters}
             isBranchLocal={state.isBranchLocal}
             onSearchChange={state.handleSearchChange}
             onCategoryChange={state.handleCategoryChange}
-            onIncludeInactiveChange={state.handleIncludeInactiveChange}
+            onStatusFilterChange={state.handleStatusFilterChange}
             onResetFilters={state.resetFilters}
           />
           <ProductsTable
@@ -98,8 +93,10 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
             isLoading={state.productsQuery.isLoading}
             isUpdating={state.isProductsUpdating}
             isPaginationDisabled={state.productsQuery.isPlaceholderData}
-            errorMessage={productsError}
-            supportRef={getServerSupportTraceId(state.productsQuery.error)}
+            errorMessage={productsError?.message ?? null}
+            errorFeedback={productsError}
+            isRetrying={state.productsQuery.isFetching}
+            supportRef={productsError?.supportRef}
             togglingProductIds={state.togglingProductIds}
             hasActiveFilters={state.hasActiveFilters}
             page={state.page}
@@ -116,9 +113,7 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
               state.setSelectedProductId(product.product_id)
             }
             onEditProduct={state.openEditProductModal}
-            onToggleActive={(product, nextActive) => {
-              void state.handleToggleActive(product, nextActive);
-            }}
+            onToggleActive={state.requestStatusChange}
           />
         </Card>
 
@@ -128,8 +123,10 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
           includeInactive={state.includeInactive}
           canWriteCatalog={state.canWriteCatalog}
           isLoading={state.categoriesQuery.isLoading}
-          errorMessage={categoriesError}
-          supportRef={getServerSupportTraceId(state.categoriesQuery.error)}
+          errorMessage={categoriesError?.message ?? null}
+          errorFeedback={categoriesError}
+          isRetrying={state.categoriesQuery.isFetching}
+          supportRef={categoriesError?.supportRef}
           onRetry={() => {
             void state.categoriesQuery.refetch();
           }}

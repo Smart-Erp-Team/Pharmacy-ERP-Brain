@@ -161,15 +161,18 @@ describe('UsersPage', () => {
     expect(within(monaRow).getByText('Failed login attempts')).toBeDefined();
     expect(within(adminRow).queryByText('Temporarily locked')).toBeNull();
 
-    // Self status toggle disabled on admin@medcare.test, enabled on ph.mona@medcare.test
+    // Self Deactivate button disabled on admin@medcare.test, enabled on ph.mona@medcare.test (no inline toggles)
+    expect(
+      screen.queryByRole('switch', { name: /Toggle status for/i })
+    ).toBeNull();
     expect(
       within(adminRow)
-        .getByRole('switch', { name: 'Toggle status for admin@medcare.test' })
+        .getByRole('button', { name: 'Deactivate' })
         .hasAttribute('disabled')
     ).toBe(true);
     expect(
       within(monaRow)
-        .getByRole('switch', { name: 'Toggle status for ph.mona@medcare.test' })
+        .getByRole('button', { name: 'Deactivate' })
         .hasAttribute('disabled')
     ).toBe(false);
 
@@ -192,21 +195,29 @@ describe('UsersPage', () => {
     expect(await screen.findByText('admin@medcare.test')).toBeDefined();
     await screen.findByText('Mona Adel');
 
-    // Client-side search filters loaded page without sending `search` query param
+    // Client-side search debounces (300ms) and filters loaded page without sending `search` query param
     const searchInput = screen.getByLabelText('Search users');
     await user.type(searchInput, 'Mona Adel');
+    await waitFor(() => {
+      expect(screen.queryByText('admin@medcare.test')).toBeNull();
+    });
     expect(screen.getByText('ph.mona@medcare.test')).toBeDefined();
-    expect(screen.queryByText('admin@medcare.test')).toBeNull();
     expect(seenUrls.every((u) => !u.searchParams.has('search'))).toBe(true);
 
     await user.clear(searchInput);
     await user.type(searchInput, 'EMP-001');
+    await waitFor(() => {
+      expect(screen.queryByText('ph.mona@medcare.test')).toBeNull();
+    });
     expect(screen.getByText('admin@medcare.test')).toBeDefined();
-    expect(screen.queryByText('ph.mona@medcare.test')).toBeNull();
     await user.clear(searchInput);
 
     // Server-side include_inactive filter reveals cashier.salma@medcare.test assigned to MED-ALX
-    await user.selectOptions(screen.getByLabelText('Status filter'), 'all');
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Account status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
     const salmaCell = await screen.findByText('cashier.salma@medcare.test');
     const salmaRow = salmaCell.closest('tr');
     if (!salmaRow) {
@@ -296,8 +307,12 @@ describe('UsersPage', () => {
       })
     );
 
-    // Trigger refetch onto paginated handler via Status filter toggle -> All -> Active
-    await user.selectOptions(screen.getByLabelText('Status filter'), 'all');
+    // Trigger refetch onto paginated handler via Status filter segment -> All
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Account status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
     await screen.findByText('Showing 1–1 of 2');
     await user.click(screen.getByRole('button', { name: 'Next page' }));
     expect(await screen.findByText('Showing 2–2 of 2')).toBeDefined();
@@ -398,15 +413,56 @@ describe('UsersPage', () => {
     // Past lockout_end does not render locked badge
     expect(screen.queryByText('Temporarily locked')).toBeNull();
 
-    // Toggle status error keeps switch checked and shows error toast without a trace
-    const monaSwitch = screen.getByRole('switch', {
-      name: 'Toggle status for ph.mona@medcare.test',
+    // Deactivate error renders cleanly inside confirmation modal with supportRef
+    const monaRow = screen.getByText('ph.mona@medcare.test').closest('tr');
+    if (!monaRow) throw new Error('Expected ph.mona@medcare.test row');
+    await user.click(
+      within(monaRow).getByRole('button', { name: 'Deactivate' })
+    );
+    const confirmDialog = screen.getByRole('dialog');
+    await user.click(
+      within(confirmDialog).getByRole('button', {
+        name: 'Deactivate user account',
+      })
+    );
+    expect(
+      await within(confirmDialog).findByText(/User status update failed/i)
+    ).toBeDefined();
+    expect(within(confirmDialog).getByText('trace-toggle-500')).toBeDefined();
+  });
+
+  it('debounces rapid Login Accounts search typing by 300ms instead of firing per keystroke', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ delay: null });
+    const userListSizes: Array<string | null> = [];
+
+    server.events.on('request:start', ({ request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/api/v1/users')) {
+        userListSizes.push(url.searchParams.get('page_size'));
+      }
     });
-    expect(monaSwitch.getAttribute('aria-checked')).toBe('true');
-    await user.click(monaSwitch);
-    expect(await screen.findByText(/User status update failed/i)).toBeDefined();
-    expect(screen.getByText('Support ref: trace-toggle-500')).toBeDefined();
-    expect(monaSwitch.getAttribute('aria-checked')).toBe('true');
+
+    renderWithProviders(<UsersPage />);
+    expect(await screen.findByText('admin@medcare.test')).toBeDefined();
+    const initialCalls = userListSizes.length;
+
+    const searchInput = screen.getByLabelText('Search users');
+    await user.type(searchInput, 'mona');
+
+    // Before 300ms debounce settles, no extra page_size=200 request fires
+    await vi.advanceTimersByTimeAsync(200);
+    expect(userListSizes.length).toBe(initialCalls);
+
+    // After 300ms debounce settles, fires once with page_size=200 and filters list
+    await vi.advanceTimersByTimeAsync(150);
+    await waitFor(() => {
+      expect(screen.queryByText('admin@medcare.test')).toBeNull();
+      expect(userListSizes.length).toBe(initialCalls + 1);
+    });
+    expect(screen.getByText('ph.mona@medcare.test')).toBeDefined();
+    expect(userListSizes[userListSizes.length - 1]).toBe('200');
+    vi.useRealTimers();
   });
 
   it('creates a user account: excludes employees with active or inactive accounts, enforces 12-char password & branch_ids, and maps 409/422 errors', async () => {
@@ -482,7 +538,9 @@ describe('UsersPage', () => {
       within(dialog).getByText('Password must be at least 12 characters')
     ).toBeDefined();
     expect(
-      within(dialog).getByText('Select at least one branch for ASSIGNED scope')
+      within(dialog).getByText(
+        'Select at least one branch for Selected branches access'
+      )
     ).toBeDefined();
 
     // BranchAccessSelector renders active MED-DT & MED-ALX with branch_code and excludes inactive MED-GZ
@@ -1385,7 +1443,7 @@ describe('UsersPage', () => {
 
     expect(
       within(adminRow)
-        .getByRole('switch', { name: 'Toggle status for admin@medcare.test' })
+        .getByRole('button', { name: 'Deactivate' })
         .hasAttribute('disabled')
     ).toBe(true);
     expect(
@@ -1406,7 +1464,7 @@ describe('UsersPage', () => {
 
     expect(
       within(monaRow)
-        .getByRole('switch', { name: 'Toggle status for ph.mona@medcare.test' })
+        .getByRole('button', { name: 'Deactivate' })
         .hasAttribute('disabled')
     ).toBe(false);
     expect(
@@ -1469,7 +1527,7 @@ describe('UsersPage', () => {
 
     expect(await screen.findByText('ph.mona@medcare.test')).toBeDefined();
     expect(
-      screen.getByText('User account changes require the Cloud deployment.')
+      screen.getByText('User account changes require Central Office.')
     ).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Add user' })).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
@@ -1634,5 +1692,150 @@ describe('UsersPage', () => {
 
     expect(await screen.findByText('Omar Khaled')).toBeDefined();
     expect(requestedEmployeePages).toEqual(['1']);
+  });
+
+  it('shows Branch access restricted without Retry on 403 FORBIDDEN_BRANCH list error (IDN-07)', async () => {
+    server.use(
+      http.get('*/api/v1/users', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'FORBIDDEN_BRANCH',
+              message:
+                'You are not authorized to access or perform operations on this branch.',
+              details: [],
+              trace_id: 'trace-users-403-branch',
+            },
+          },
+          { status: 403 }
+        )
+      )
+    );
+
+    renderWithProviders(<UsersPage />);
+
+    expect(await screen.findByText('Branch access restricted')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('surfaces missingEmployeesQuery failure alert with supportRef and Retry on page-2 employee hydration failure (IDN-16)', async () => {
+    const user = userEvent.setup();
+    let failHydration = true;
+
+    server.use(
+      http.get('*/api/v1/employees', () =>
+        HttpResponse.json({
+          items: [INITIAL_EMPLOYEES[0]],
+          page: 1,
+          page_size: 200,
+          total_count: 250,
+          next_cursor: '2',
+        })
+      ),
+      http.get('*/api/v1/employees/:id', () => {
+        if (failHydration) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'INTERNAL_SERVER_ERROR',
+                message: 'Employee detail fetch failed',
+                details: [],
+                trace_id: 'trace-hydrate-500',
+              },
+            },
+            { status: 500 }
+          );
+        }
+        return HttpResponse.json(INITIAL_EMPLOYEES[1]);
+      })
+    );
+
+    renderWithProviders(<UsersPage />);
+
+    expect(
+      await screen.findByText('Some employee details could not be loaded')
+    ).toBeDefined();
+    expect(screen.getByText('trace-hydrate-500')).toBeDefined();
+
+    failHydration = false;
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Mona Adel')).toBeDefined();
+  });
+
+  it('surfaces Branch access restricted and Central Office required cleanly in RevokeSessionsModal (IDN-10, IDN-11, IDN-14)', async () => {
+    const user = userEvent.setup();
+    let attempt = 0;
+    server.use(
+      http.post('*/api/v1/users/:id/revoke-sessions', () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'FORBIDDEN_BRANCH',
+                message:
+                  'You are not authorized to access or perform operations on this branch.',
+                details: [],
+                trace_id: 'trace-revoke-403-br',
+              },
+            },
+            { status: 403 }
+          );
+        }
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'NOT_FOUND',
+              message:
+                'Cloud-only endpoints are not available on the BranchLocal runtime.',
+              details: [],
+              trace_id: 'trace-revoke-404-rt',
+            },
+          },
+          { status: 404 }
+        );
+      })
+    );
+
+    renderWithProviders(<UsersPage />);
+    const monaRow = (await screen.findByText('ph.mona@medcare.test')).closest(
+      'tr'
+    );
+    if (!monaRow) throw new Error('Expected ph.mona@medcare.test row');
+
+    await user.click(
+      within(monaRow).getByRole('button', { name: 'Revoke sessions' })
+    );
+    const dialog = screen.getByRole('dialog');
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Revoke sessions' })
+    );
+    expect(
+      await within(dialog).findByText('Branch access restricted')
+    ).toBeDefined();
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Revoke sessions' })
+    );
+    expect(
+      await within(dialog).findByText('Central Office required')
+    ).toBeDefined();
+    expect(within(dialog).getByText(/Central Office \(Cloud\)/i)).toBeDefined();
+  });
+
+  it('paginates Inactive status filter cleanly with Pagination footer and exposes title tooltips on usernames (TA-03, TA-13)', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<UsersPage />);
+    expect(await screen.findByText('admin@medcare.test')).toBeDefined();
+    expect(screen.getByTitle('admin@medcare.test')).toBeDefined();
+
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Account status filter' })
+      ).getByRole('button', { name: 'Inactive' })
+    );
+    expect(await screen.findByText('cashier.salma@medcare.test')).toBeDefined();
+    expect(screen.getByText('Showing 1–1 of 1')).toBeDefined();
   });
 });

@@ -28,10 +28,24 @@ public sealed class BranchSyncAuthenticator : IBranchSyncAuthenticator
     }
 
     /// <inheritdoc />
-    public async Task<Result<AuthenticatedBranchSyncContext>> AuthenticateAsync(
+    public Task<Result<AuthenticatedBranchSyncContext>> AuthenticateAsync(
         string? enrollmentToken,
         Guid? requestedOrganizationId = null,
         Guid? requestedBranchId = null,
+        CancellationToken ct = default)
+        => AuthenticateAsync(
+            enrollmentToken,
+            requestedOrganizationId,
+            requestedBranchId,
+            allowPreviousGraceCredential: true,
+            ct);
+
+    /// <inheritdoc />
+    public async Task<Result<AuthenticatedBranchSyncContext>> AuthenticateAsync(
+        string? enrollmentToken,
+        Guid? requestedOrganizationId,
+        Guid? requestedBranchId,
+        bool allowPreviousGraceCredential,
         CancellationToken ct = default)
     {
         // Reject any request where TenantResolutionMiddleware already bound a user JWT tenant
@@ -61,7 +75,13 @@ public sealed class BranchSyncAuthenticator : IBranchSyncAuthenticator
         await _unitOfWork.BeginTransactionAsync(ct);
         try
         {
-            enrollment = await _snapshotRepository.FindActiveEnrollmentByCredentialHashAsync(credentialHash, now, ct);
+            enrollment = allowPreviousGraceCredential
+                ? await _snapshotRepository.FindActiveEnrollmentByCredentialHashAsync(credentialHash, now, ct)
+                : await _snapshotRepository.FindActiveEnrollmentByCredentialHashAsync(
+                    credentialHash,
+                    now,
+                    allowPreviousGraceCredential: false,
+                    ct);
         }
         finally
         {
@@ -69,12 +89,22 @@ public sealed class BranchSyncAuthenticator : IBranchSyncAuthenticator
             _tenantContext.ClearSystemBypass();
         }
 
-        // Defensively enforce redemption, expiry, and active branch/organization invariants even if
-        // an injected repository implementation omits any filter predicate.
+        // Defensively enforce redemption, matched-slot expiry, and active branch/organization invariants
+        // even if an injected repository implementation omits any filter predicate.
+        var matchedCurrent = enrollment?.RuntimeCredentialHash is not null
+            && enrollment.RuntimeCredentialHash.SequenceEqual(credentialHash)
+            && enrollment.RuntimeCredentialExpiresAt.HasValue
+            && enrollment.RuntimeCredentialExpiresAt.Value > now;
+
+        var matchedPrevious = allowPreviousGraceCredential
+            && enrollment?.PreviousRuntimeCredentialHash is not null
+            && enrollment.PreviousRuntimeCredentialHash.SequenceEqual(credentialHash)
+            && enrollment.PreviousRuntimeCredentialExpiresAt.HasValue
+            && enrollment.PreviousRuntimeCredentialExpiresAt.Value > now;
+
         if (enrollment is null
             || !enrollment.UsedAt.HasValue
-            || !enrollment.RuntimeCredentialExpiresAt.HasValue
-            || enrollment.RuntimeCredentialExpiresAt.Value <= now
+            || (!matchedCurrent && !matchedPrevious)
             || enrollment.Branch is null
             || !enrollment.Branch.IsActive
             || (enrollment.Branch.Organization is not null && !enrollment.Branch.Organization.IsActive))

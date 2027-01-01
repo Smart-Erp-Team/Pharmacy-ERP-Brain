@@ -38,6 +38,8 @@ const EXPLICIT_ENUM_LABELS: Readonly<Record<string, string>> = {
   CUSTOMER_EXCHANGE: 'Customer Exchange',
   CYCLE_COUNT_SURPLUS: 'Stock Count Surplus',
   CYCLE_COUNT_SHORTAGE: 'Stock Count Shortage',
+  PARKED: 'Parked (Bypassed)',
+  DEPENDENCY_PARKED: 'Waiting on Earlier Parked Update',
 };
 
 function titleCaseToken(token: string): string {
@@ -173,7 +175,7 @@ export function getRefundStatusBadgeVariant(
     case 'PARTIALLY_REFUNDED':
       return 'warning';
     case 'NOT_REFUNDED':
-      return 'neutral';
+      return 'warning';
     default: {
       const exhaustive: never = status;
       return exhaustive;

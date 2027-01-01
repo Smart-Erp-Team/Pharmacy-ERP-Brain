@@ -1,19 +1,22 @@
 import { useMemo, useState } from 'react';
-import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import { FolderTree, Plus, Search } from 'lucide-react';
+import { FolderTree, Plus } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { Input } from '../../../components/ui/Input';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Skeleton } from '../../../components/ui/Skeleton';
-import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../hooks/useDebouncedValue';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import type { ProductCategory } from '../../../types/api';
 import {
   categoryParents,
   filterCategoryTree,
   type CategoryTreeNode as CategoryTreeNodeModel,
 } from '../schemas/categorySchema';
-import { CategoryTreeNode } from './CategoryTreeNode';
+import { CategoryTreeListSection } from './CategoryTreeListSection';
 
 export interface CategoryTreePanelProps {
   nodes: readonly CategoryTreeNodeModel[];
@@ -22,6 +25,8 @@ export interface CategoryTreePanelProps {
   canWriteCatalog: boolean;
   isLoading: boolean;
   errorMessage: string | null;
+  errorFeedback?: ErrorFeedback | null;
+  isRetrying?: boolean;
   supportRef?: string;
   onRetry: () => void;
   onSelectCategory: (categoryId: string) => void;
@@ -29,23 +34,15 @@ export interface CategoryTreePanelProps {
   onEditCategory: (category: ProductCategory) => void;
 }
 
-export function CategoryTreePanel({
-  nodes,
-  selectedCategoryId,
-  includeInactive,
-  canWriteCatalog,
-  isLoading,
-  errorMessage,
-  supportRef,
-  onRetry,
-  onSelectCategory,
-  onAddCategory,
-  onEditCategory,
-}: CategoryTreePanelProps) {
+export function CategoryTreePanel(props: CategoryTreePanelProps) {
+  const { nodes, selectedCategoryId, includeInactive, canWriteCatalog } = props;
   const [searchQuery, setSearchQuery] = useState('');
-  const debouncedSearchQuery = useDebouncedValue(searchQuery, 150);
+  const debouncedSearchQuery = useDebouncedValue(
+    searchQuery,
+    DEFAULT_DEBOUNCE_DELAY_MS
+  );
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(
-    new Set()
+    () => new Set()
   );
   const { filteredNodes, matchedAncestors } = useMemo(
     () => filterCategoryTree(nodes, debouncedSearchQuery),
@@ -63,40 +60,45 @@ export function CategoryTreePanel({
     [...collapsedIds].filter((id) => parents.has(id) && !ancestors.has(id))
   );
   const foldable = new Set([...parents].filter((id) => !ancestors.has(id)));
-  const hasSearch = debouncedSearchQuery.trim().length > 0;
-  function toggle(id: string) {
+  const toggle = (id: string) => {
     const next = new Set(collapsed);
     if (!next.delete(id)) next.add(id);
     setCollapsedIds(next);
-  }
+  };
+  const resolvedError =
+    props.errorFeedback ??
+    (props.errorMessage
+      ? { message: props.errorMessage, supportRef: props.supportRef }
+      : null);
+
+  const addButton = canWriteCatalog ? (
+    <Button
+      variant="secondary"
+      size="sm"
+      leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+      onClick={props.onAddCategory}
+    >
+      Add category
+    </Button>
+  ) : undefined;
+
   return (
     <Card className="lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
       <CardHeader
         title="Categories"
         description="Click a category to filter products, or click again to clear."
-        action={
-          canWriteCatalog ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-              onClick={onAddCategory}
-            >
-              Add category
-            </Button>
-          ) : undefined
-        }
+        action={addButton}
       />
-
-      {errorMessage ? (
+      {resolvedError ? (
         <div className="p-4">
           <ErrorAlert
             title="Could not load categories"
-            error={{ message: errorMessage, supportRef }}
-            onRetry={onRetry}
+            error={resolvedError}
+            isRetrying={props.isRetrying ?? false}
+            onRetry={props.onRetry}
           />
         </div>
-      ) : isLoading ? (
+      ) : props.isLoading ? (
         <div
           role="status"
           aria-busy="true"
@@ -104,7 +106,7 @@ export function CategoryTreePanel({
           className="flex flex-col gap-2 p-4"
         >
           {[0, 1, 2, 3].map((row) => (
-            <Skeleton key={row} className="h-10 w-full" />
+            <Skeleton key={row} className="h-9 w-full" />
           ))}
         </div>
       ) : nodes.length === 0 ? (
@@ -116,82 +118,25 @@ export function CategoryTreePanel({
               ? 'Create a category to organize catalog products.'
               : 'Enable inactive items to inspect archived categories, or add a new category.'
           }
-          action={
-            canWriteCatalog ? (
-              <Button variant="secondary" size="sm" onClick={onAddCategory}>
-                Add category
-              </Button>
-            ) : undefined
-          }
+          action={addButton}
         />
       ) : (
-        <>
-          <div className="border-border border-b px-3 py-2.5">
-            <Input
-              clearable
-              label="Search categories"
-              placeholder="Filter by name or code..."
-              leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-              value={searchQuery}
-              onClear={() => setSearchQuery('')}
-              onChange={(event) => setSearchQuery(event.target.value)}
-            />
-          </div>
-          {parents.size > 0 && (
-            <div className="flex justify-end px-3 pt-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-[11px]"
-                disabled={parents.size === ancestors.size}
-                onClick={() =>
-                  setCollapsedIds(collapsed.size ? new Set() : foldable)
-                }
-              >
-                {collapsed.size ? 'Expand all' : 'Collapse all'}
-              </Button>
-            </div>
-          )}
-          {filteredNodes.length === 0 ? (
-            <EmptyState
-              icon={<FolderTree className="h-5 w-5" aria-hidden="true" />}
-              title="No matching categories"
-              description={
-                hasSearch
-                  ? `No categories match "${debouncedSearchQuery.trim()}".`
-                  : 'Try adjusting your search.'
-              }
-              action={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setSearchQuery('')}
-                >
-                  Clear search
-                </Button>
-              }
-            />
-          ) : (
-            <ul
-              aria-label="Product categories"
-              className="flex flex-col gap-1 p-3"
-            >
-              {filteredNodes.map((node) => (
-                <CategoryTreeNode
-                  key={node.category.category_id}
-                  node={node}
-                  collapsed={collapsed}
-                  ancestors={ancestors}
-                  onToggle={toggle}
-                  selectedCategoryId={selectedCategoryId}
-                  canWriteCatalog={canWriteCatalog}
-                  onSelectCategory={onSelectCategory}
-                  onEditCategory={onEditCategory}
-                />
-              ))}
-            </ul>
-          )}
-        </>
+        <CategoryTreeListSection
+          searchQuery={searchQuery}
+          debouncedSearchQuery={debouncedSearchQuery}
+          filteredNodes={filteredNodes}
+          parents={parents}
+          ancestors={ancestors}
+          collapsed={collapsed}
+          foldable={foldable}
+          selectedCategoryId={selectedCategoryId}
+          canWriteCatalog={canWriteCatalog}
+          onSearchChange={setSearchQuery}
+          onToggleAll={setCollapsedIds}
+          onToggleNode={toggle}
+          onSelectCategory={props.onSelectCategory}
+          onEditCategory={props.onEditCategory}
+        />
       )}
     </Card>
   );

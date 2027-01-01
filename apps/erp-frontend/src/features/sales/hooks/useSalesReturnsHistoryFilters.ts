@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../hooks/useDebouncedValue';
 import type { SalesReturnSummary } from '../../../types/api';
 import { useSalesHistoryPage } from './useSalesInvoicesFilters';
 import {
@@ -95,7 +98,10 @@ export function useSalesReturnsHistoryFilters() {
   const [activeDatePreset, setActiveDatePreset] =
     useState<SalesDatePresetId>('ALL_TIME');
 
-  const debouncedSearch = useDebouncedValue(searchTerm.trim());
+  const debouncedSearch = useDebouncedValue(
+    searchTerm.trim(),
+    DEFAULT_DEBOUNCE_DELAY_MS
+  );
   const invoiceId = toInvoiceUuidFilter(debouncedSearch);
   const clientSearch = invoiceId ? '' : debouncedSearch;
   const isSearchPending = searchTerm.trim() !== debouncedSearch;

@@ -3,17 +3,8 @@ import { Badge } from '../components/ui/Badge';
 import { Select } from '../components/ui/Select';
 import { useAllBranchesQuery } from '../features/branches';
 import { useAuth } from '../hooks/useAuth';
+import { formatBranchLabel } from '../lib/formatCurrencyAmount';
 import { formatFallbackEntityLabel } from '../lib/formatters/copyHelpers';
-import type { Branch } from '../types/api';
-
-function formatBranchLabel(branch: Branch): string {
-  const code = branch.branch_code.trim();
-  const name = branch.name.trim();
-  if (code && name) {
-    return `${code} — ${name}`;
-  }
-  return name || code || 'Branch';
-}
 
 /**
  * Topbar active-branch selector (Stage 1 Slice 1).
@@ -67,7 +58,7 @@ export function BranchContextControl() {
       (branch) => branch.branch_id === branchId
     );
     return matched
-      ? formatBranchLabel(matched)
+      ? formatBranchLabel(matched, 'Branch')
       : formatFallbackEntityLabel('branch', branchId).label;
   };
 
@@ -88,7 +79,7 @@ export function BranchContextControl() {
       return [
         {
           value: branchId,
-          label: formatBranchLabel(branch),
+          label: formatBranchLabel(branch, 'Branch'),
         },
       ];
     });
