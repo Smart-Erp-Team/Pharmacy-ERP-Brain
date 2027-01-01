@@ -21,12 +21,12 @@ public sealed class Stage2MigrationRlsAndTriggersTests
     {
         await using var testDb = await ProvisionMigratedDatabaseAsync();
 
-        // 1. Verify all 10 cumulative migrations were applied in order.
+        // 1. Verify all 11 cumulative migrations were applied in order.
         var appliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
 
-        Assert.Equal(10, appliedMigrations.Count);
+        Assert.Equal(11, appliedMigrations.Count);
         Assert.Contains(appliedMigrations, id => id.Contains("Stage1InitialSchemaAndSecurity", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("AddUserSecurityStamp", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2SalesAndOfflineSync", StringComparison.Ordinal));
@@ -37,6 +37,7 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         Assert.Contains(appliedMigrations, id => id.Contains("AddBranchLocalNodePurgeFunction", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("AddStage3AuditSqlHardening", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("AddSyncConflictManagementAndDiscardedStatus", StringComparison.Ordinal));
+        Assert.Contains(appliedMigrations, id => id.Contains("AddSyncHardeningCredentialRefreshAndCausalParking", StringComparison.Ordinal));
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
 
         // 3. Verify least-privilege grants for erp_it_app (inheriting erp_app).
@@ -123,7 +124,7 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         var reappliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(10, reappliedMigrations.Count);
+        Assert.Equal(11, reappliedMigrations.Count);
 
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
     }

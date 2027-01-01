@@ -35,7 +35,7 @@ public sealed class Stage3RlsAndTriggersTests
         Assert.DoesNotContain(stage2Migrations, id => id.Contains("Stage3PurchasingAndSync", StringComparison.Ordinal));
         Assert.DoesNotContain(stage2Migrations, id => id.Contains("Stage3SupplierCatalogAndReceivingMetadata", StringComparison.Ordinal));
 
-        // 2. Apply Stage 3 incremental migrations from Stage 2 -> Stage 3 (9 cumulative migrations).
+        // 2. Apply Stage 3 incremental migrations from Stage 2 -> latest (11 cumulative migrations).
         await using (var migratorContext = CreateDbContext(testDb.MigratorConnectionString))
         {
             await migratorContext.Database.MigrateAsync();
@@ -44,11 +44,13 @@ public sealed class Stage3RlsAndTriggersTests
         var stage3Migrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(10, stage3Migrations.Count);
+        Assert.Equal(11, stage3Migrations.Count);
         Assert.Contains(stage3Migrations, id => id.Contains("AddBranchLocalNodePurgeFunction", StringComparison.Ordinal));
         Assert.Contains(stage3Migrations, id => id.Contains("AddStage3AuditSqlHardening", StringComparison.Ordinal));
         Assert.Contains(stage3Migrations, id => id.Contains("Stage3PurchasingAndSync", StringComparison.Ordinal));
         Assert.Contains(stage3Migrations, id => id.Contains("Stage3SupplierCatalogAndReceivingMetadata", StringComparison.Ordinal));
+        Assert.Contains(stage3Migrations, id => id.Contains("AddSyncConflictManagementAndDiscardedStatus", StringComparison.Ordinal));
+        Assert.Contains(stage3Migrations, id => id.Contains("AddSyncHardeningCredentialRefreshAndCausalParking", StringComparison.Ordinal));
 
         // 3. Verify DatabaseSecurityStartupCheck passes across all 38/38 tenant-bound tables as erp_it_app.
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
@@ -123,7 +125,7 @@ public sealed class Stage3RlsAndTriggersTests
         var reappliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(10, reappliedMigrations.Count);
+        Assert.Equal(11, reappliedMigrations.Count);
 
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
     }

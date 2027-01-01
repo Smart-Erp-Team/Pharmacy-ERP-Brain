@@ -397,7 +397,8 @@ public sealed partial class DevDatabaseSeeder
                     continue;
                 }
 
-                var healthyExpiry = new DateOnly(2028 + (i % 2), ((i * 2) % 12) + 1, 28);
+                // Keep healthy batches 14..23 months in the future relative to today so they never expire or undercut near-expiry batches.
+                var healthyExpiry = today.AddMonths(14 + ((i * 2) % 10));
                 var healthyMfg = healthyExpiry.AddYears(-2);
                 var healthyNo = $"{orgCode}-LOT-{(2633 + i):D4}";
                 healthyBatchBySku[spec.Sku] = EnsureDatedBatch(product, healthyNo, healthyExpiry, healthyMfg, BatchQualityStatus.AVAILABLE);

@@ -643,7 +643,8 @@ public sealed partial class DevDatabaseSeeder
                     continue;
                 }
 
-                var healthyExpiry = new DateOnly(2027 + (i % 2), ((i * 2) % 12) + 1, 28);
+                // Keep healthy batches 14..23 months in the future relative to today so FEFO always selects near-expiry (35..70d) first.
+                var healthyExpiry = today.AddMonths(14 + ((i * 2) % 10));
                 var healthyMfg = healthyExpiry.AddYears(-2);
                 var healthyBatchNo = $"{orgCode}-LOT-{(2601 + i):D4}";
                 var healthyBatch = InventoryBatch.CreateDatedBatch(

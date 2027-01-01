@@ -138,13 +138,27 @@ public sealed class LocalNodeSelfEnrollmentIntegrationTests
                 Assert.True(activated.LocationsSynced >= 1);
             }
 
-            // 6. Reusing the same single-use token must fail cleanly with 401 UNAUTHORIZED.
-            using (var replayTokenResp = await branchClient.PostAsync(
+            // 6a. Anonymous /local-node/activate on an already-enrolled terminal must be rejected with 409 CONFLICT
+            //     so unauthenticated callers cannot overwrite local state or redirect cloud_base_url.
+            using (var repeatActivateResp = await branchClient.PostAsync(
                 "/api/v1/local-node/activate",
                 SyncIntegrationTestSupport.CreateJsonContent(new ActivateLocalNodeRequest
                 {
                     Token = enrollmentToken,
                     CloudBaseUrl = "https://cloud.local.test"
+                })))
+            {
+                Assert.Equal(HttpStatusCode.Conflict, repeatActivateResp.StatusCode);
+                var error = await SyncIntegrationTestSupport.ReadJsonAsync<ApiErrorEnvelopeDto>(repeatActivateResp);
+                Assert.Equal(nameof(ErrorCode.CONFLICT), error.Error.Code);
+            }
+
+            // 6b. Reusing the same single-use enrollment token directly on Cloud must fail cleanly with 401 UNAUTHORIZED.
+            using (var replayTokenResp = await cloudClient.PostAsync(
+                "/api/v1/branch-enrollment",
+                SyncIntegrationTestSupport.CreateJsonContent(new RedeemBranchEnrollmentRequest
+                {
+                    Token = enrollmentToken
                 })))
             {
                 Assert.Equal(HttpStatusCode.Unauthorized, replayTokenResp.StatusCode);
